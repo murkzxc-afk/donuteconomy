@@ -67,15 +67,19 @@ public class SellScreenHandler extends GenericContainerScreenHandler {
                 long total = calculateTotalValue();
                 MinecraftServer server = serverPlayer.getEntityWorld().getServer();
                 if (total > 0 && server != null) {
+                    EconomyState state = EconomyState.getServerState(server);
+
                     for (int i = 0; i < SELL_SLOT; i++) {
                         ItemStack stack = sellInventory.getStack(i);
                         if (!stack.isEmpty() && PriceManager.isSellableInSurvival(stack)) {
+                            state.recordSoldStack(stack, 1);
                             sellInventory.setStack(i, ItemStack.EMPTY);
                         }
                     }
-                    EconomyState state = EconomyState.getServerState(server);
+
                     state.addBalance(serverPlayer.getUuid(), total);
                     DonutEconomyMod.syncBalance(serverPlayer);
+                    DonutEconomyMod.broadcastMarket(server);
 
                     serverPlayer.sendMessage(
                             Text.literal("Продано на сумму: ").formatted(Formatting.GREEN)
