@@ -1,3 +1,8 @@
+package com.kyba.donuteconomy;
+
+import com.kyba.donuteconomy.BalancePayload;
+import com.kyba.donuteconomy.MarketPayload;
+import com.kyba.donuteconomy.PriceManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
