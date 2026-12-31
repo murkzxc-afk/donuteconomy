@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.command.argument.EntityArgumentType;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -24,7 +25,7 @@ public class DonutEconomyMod implements ModInitializer {
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-            // Команда /sell доступна всем игрокам (уровень прав 0)
+            // Команда /sell доступна всем игрокам
             dispatcher.register(CommandManager.literal("sell")
                     .executes(context -> {
                         ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
@@ -49,7 +50,8 @@ public class DonutEconomyMod implements ModInitializer {
                                             return 0;
                                         }
 
-                                        EconomyState state = EconomyState.getServerState(sender.getServer());
+                                        MinecraftServer server = context.getSource().getServer();
+                                        EconomyState state = EconomyState.getServerState(server);
                                         if (!state.subtractBalance(sender.getUuid(), amount)) {
                                             sender.sendMessage(Text.literal("Недостаточно средств на балансе!").formatted(Formatting.RED), false);
                                             return 0;
@@ -78,10 +80,11 @@ public class DonutEconomyMod implements ModInitializer {
     }
 
     public static void syncBalance(ServerPlayerEntity player) {
-        if (player == null || player.getServer() == null) return;
-        EconomyState state = EconomyState.getServerState(player.getServer());
+        if (player == null) return;
+        MinecraftServer server = player.getEntityWorld().getServer();
+        if (server == null) return;
+        EconomyState state = EconomyState.getServerState(server);
         long balance = state.getBalance(player.getUuid());
         ServerPlayNetworking.send(player, new BalancePayload(balance));
     }
 }
-
