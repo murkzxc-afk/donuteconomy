@@ -12,14 +12,13 @@ import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.Rarity;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class PriceManager {
-    private static final Map<Item, Long> CUSTOM_PRICES = new HashMap<>();
-    private static final Set<Item> UNOBTAINABLE_ITEMS = Set.of(
+    private static final Map CUSTOM_PRICES = new HashMap();
+    private static final Set UNOBTAINABLE_ITEMS = Set.of(
             Items.AIR, Items.BARRIER, Items.BEDROCK, Items.COMMAND_BLOCK,
             Items.CHAIN_COMMAND_BLOCK, Items.REPEATING_COMMAND_BLOCK,
             Items.COMMAND_BLOCK_MINECART, Items.STRUCTURE_BLOCK,
@@ -33,7 +32,7 @@ public class PriceManager {
             Items.FARMLAND, Items.DIRT_PATH, Items.FROGSPAWN
     );
 
-    private static final Map<String, Long> CLIENT_SOLD_COUNTS = new ConcurrentHashMap<>();
+    private static final Map CLIENT_SOLD_COUNTS = new ConcurrentHashMap();
 
     static {
         CUSTOM_PRICES.put(Items.DRAGON_EGG, 50_000L);
@@ -115,7 +114,8 @@ public class PriceManager {
         CUSTOM_PRICES.put(Items.NETHER_WART, 5L);
     }
 
-    public static void updateMarketCache(Map<String, Long> soldCounts) {
+    @SuppressWarnings("unchecked")
+    public static void updateMarketCache(Map soldCounts) {
         CLIENT_SOLD_COUNTS.clear();
         CLIENT_SOLD_COUNTS.putAll(soldCounts);
     }
@@ -138,7 +138,7 @@ public class PriceManager {
 
         long basePrice;
         if (CUSTOM_PRICES.containsKey(item)) {
-            basePrice = CUSTOM_PRICES.get(item);
+            basePrice = (Long) CUSTOM_PRICES.get(item);
         } else if (stack.isIn(ItemTags.SHULKER_BOXES)) {
             basePrice = 1_800L;
         } else {
@@ -158,7 +158,7 @@ public class PriceManager {
     public static double getMarketMultiplier(ItemStack stack) {
         if (!isSellableInSurvival(stack)) return 1.0;
         String id = Registries.ITEM.getId(stack.getItem()).toString();
-        long soldVolume = CLIENT_SOLD_COUNTS.getOrDefault(id, 0L);
+        long soldVolume = (Long) CLIENT_SOLD_COUNTS.getOrDefault(id, 0L);
 
         if (soldVolume < 0) {
             return 1.0 + Math.min(0.50, Math.abs(soldVolume) * 0.01);
@@ -199,10 +199,11 @@ public class PriceManager {
     }
 
     public static String formatMoney(long amount) {
-        if (amount >= 1_000_000_000_000L) return formatUnit(amount, 1_000_000_000_000.0, "T");
-        if (amount >= 1_000_000_000L) return formatUnit(amount, 1_000_000_000.0, "B");
-        if (amount >= 1_000_000L) return formatUnit(amount, 1_000_000.0, "M");
-        if (amount >= 10_000L) return formatUnit(amount, 1_000.0, "k");
+        if (amount >= 1_000_000_000_000_000L) return formatUnit(amount, 1_000_000_000_000_000.0, "q");
+        if (amount >= 1_000_000_000_000L) return formatUnit(amount, 1_000_000_000_000.0, "t");
+        if (amount >= 1_000_000_000L) return formatUnit(amount, 1_000_000_000.0, "b");
+        if (amount >= 1_000_000L) return formatUnit(amount, 1_000_000.0, "m");
+        if (amount >= 1_000L) return formatUnit(amount, 1_000.0, "k");
         return String.valueOf(amount);
     }
 
