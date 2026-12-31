@@ -10,6 +10,7 @@ import net.minecraft.item.Items;
 import net.minecraft.screen.GenericContainerScreenHandler;
 import net.minecraft.screen.ScreenHandlerType;
 import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
@@ -64,14 +65,15 @@ public class SellScreenHandler extends GenericContainerScreenHandler {
         if (slotIndex == SELL_SLOT) {
             if (player instanceof ServerPlayerEntity serverPlayer) {
                 long total = calculateTotalValue();
-                if (total > 0) {
+                MinecraftServer server = serverPlayer.getEntityWorld().getServer();
+                if (total > 0 && server != null) {
                     for (int i = 0; i < SELL_SLOT; i++) {
                         ItemStack stack = sellInventory.getStack(i);
                         if (!stack.isEmpty() && PriceManager.isSellableInSurvival(stack)) {
                             sellInventory.setStack(i, ItemStack.EMPTY);
                         }
                     }
-                    EconomyState state = EconomyState.getServerState(serverPlayer.getServer());
+                    EconomyState state = EconomyState.getServerState(server);
                     state.addBalance(serverPlayer.getUuid(), total);
                     DonutEconomyMod.syncBalance(serverPlayer);
 
@@ -80,7 +82,14 @@ public class SellScreenHandler extends GenericContainerScreenHandler {
                                     .append(Text.literal("$" + PriceManager.formatMoney(total)).formatted(Formatting.WHITE, Formatting.BOLD)),
                             false
                     );
-                    serverPlayer.playSoundToPlayer(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.MASTER, 1.0f, 1.2f);
+                    serverPlayer.getEntityWorld().playSound(
+                            null,
+                            serverPlayer.getBlockPos(),
+                            SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP,
+                            SoundCategory.MASTER,
+                            1.0f,
+                            1.2f
+                    );
                 }
                 updateSellButton();
             }
