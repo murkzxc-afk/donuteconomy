@@ -20,16 +20,22 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
+import java.util.List;
+
 public class DonutEconomyMod implements ModInitializer {
     private static final long DIAMOND_RATE = 500L; // $500 <-> 1 алмаз
     private static final long GOLD_RATE = 250L;    // $250 <-> 1 золотой слиток
+    private static final int BALTOP_PAGE_SIZE = 10;
 
     @Override
     public void onInitialize() {
         PayloadTypeRegistry.playS2C().register(BalancePayload.ID, BalancePayload.CODEC);
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            syncBalance(handler.getPlayer());
+            ServerPlayerEntity player = handler.getPlayer();
+            EconomyState state = EconomyState.getServerState(server);
+            state.registerPlayer(player.getUuid(), player.getName().getString());
+            syncBalance(player);
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
@@ -60,6 +66,9 @@ public class DonutEconomyMod implements ModInitializer {
 
                                         MinecraftServer server = context.getSource().getServer();
                                         EconomyState state = EconomyState.getServerState(server);
+                                        state.registerPlayer(sender.getUuid(), sender.getName().getString());
+                                        state.registerPlayer(target.getUuid(), target.getName().getString());
+
                                         if (!state.subtractBalance(sender.getUuid(), amount)) {
                                             sender.sendMessage(Text.literal("Недостаточно средств на балансе!").formatted(Formatting.RED), false);
                                             return 0;
@@ -85,13 +94,16 @@ public class DonutEconomyMod implements ModInitializer {
                                         return 1;
                                     }))));
 
-            // Команда /convert:
-            // /convert diamond buy <кол-во>  — купить алмазы за деньги ($500 = 1 алмаз)
-            // /convert diamond sell <кол-во> — обменять алмазы на деньги (1 алмаз = $500)
-            // /convert diamond sell all      — обменять все алмазы на деньги
-            // /convert gold buy <кол-во>     — купить золото за деньги ($250 = 1 слиток)
-            // /convert gold sell <кол-во>    — обменять золото на деньги (1 слиток = $250)
-            // /convert gold sell all         — обменять всё золото на деньги
+            // Команда /baltop [страница] — топ балансов всех игроков, когда-либо заходивших в мир
+            dispatcher.register(CommandManager.literal("baltop")
+                    .executes(context -> showBaltop(context.getSource().getPlayerOrThrow(), 1))
+                    .then(CommandManager.argument("page", IntegerArgumentType.integer(1))
+                            .executes(context -> showBaltop(
+                                    context.getSource().getPlayerOrThrow(),
+                                    IntegerArgumentType.getInteger(context, "page")
+                            ))));
+
+            // Команда /convert (двусторонний обмен алмазов и золота)
             dispatcher.register(CommandManager.literal("convert")
                     .then(CommandManager.literal("diamond")
                             .then(CommandManager.literal("buy")
@@ -140,14 +152,14 @@ public class DonutEconomyMod implements ModInitializer {
                                                     context.getSource().getPlayerOrThrow(),
                                                     Items.GOLD_INGOT,
                                                     "зол. слитков",
-                                                    Formatting.GOLD,
-                                                    GOLD_RATE,
-                                                    Integer.MAX_VALUE
-                                            )))
-                                    .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
-                                            .executes(context -> sellItem(
-                                                    context.getSource().getPlayerOrThrow(),
-                                                    Items.GOLD_INGOT,
+Formatting.GOLD,
+GOLD_RATE,
+Integer.MAX_VALUE
+)))
+.then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
+.executes(context -> sellItem(
+context.getSource().getPlayerOrThrow(),
+Items.GOLD_INGOT,
 "зол. слитков",
 Formatting.GOLD,
 GOLD_RATE,
@@ -155,11 +167,66 @@ IntegerArgumentType.getInteger(context, "count")
 ))))));
 });
 }
+private static int showBaltop(ServerPlayerEntity player, int requestedPage) {
+MinecraftServer server = player.getEntityWorld().getServer();
+if (server == null) return 0;
+EconomyState state = EconomyState.getServerState(server);
+state.registerPlayer(player.getUuid(), player.getName().getString());
+List<EconomyState.PlayerBalanceEntry> entries = state.getSortedTopBalances();
+if (entries.isEmpty()) {
+player.sendMessage(Text.literal("Список балансов пока пуст.").formatted(Formatting.GRAY), false);
+return 1;
+}
+int totalPages = Math.max(1, (int) Math.ceil((double) entries.size() / BALTOP_PAGE_SIZE));
+int page = Math.min(requestedPage, totalPages);
+int startIndex = (page - 1) * BALTOP_PAGE_SIZE;
+int endIndex = Math.min(startIndex + BALTOP_PAGE_SIZE, entries.size());
+player.sendMessage(
+Text.literal("=== ").formatted(Formatting.DARK_GRAY)
+.append(Text.literal("Топ богачей ").formatted(Formatting.GREEN, Formatting.BOLD))
+.append(Text.literal("(стр. " + page + "/" + totalPages + ")").formatted(Formatting.GRAY))
+.append(Text.literal(" ===").formatted(Formatting.DARK_GRAY)),
+false
+);
+player.sendMessage(
+Text.literal("Всего в экономике: ").formatted(Formatting.GRAY)
+.append(Text.literal("$" + PriceManager.formatMoney(state.getTotalServerMoney())).formatted(Formatting.WHITE, Formatting.BOLD)),
+false
+);
+for (int i = startIndex; i < endIndex; i++) {
+EconomyState.PlayerBalanceEntry entry = entries.get(i);
+int rank = i + 1;
+Formatting rankColor = switch (rank) {
+case 1 -> Formatting.GOLD;
+case 2 -> Formatting.YELLOW;
+case 3 -> Formatting.AQUA;
+default -> Formatting.GRAY;
+};
+boolean isSelf = entry.uuid().equals(player.getUuid());
+Formatting nameColor = isSelf ? Formatting.GREEN : Formatting.WHITE;
+player.sendMessage(
+Text.literal("#" + rank + " ").formatted(rankColor, Formatting.BOLD)
+.append(Text.literal(entry.name()).formatted(nameColor))
+.append(Text.literal(" — ").formatted(Formatting.DARK_GRAY))
+.append(Text.literal("$" + PriceManager.formatMoney(entry.balance())).formatted(Formatting.GREEN, Formatting.BOLD)),
+false
+);
+}
+if (totalPages > 1 && page < totalPages) {
+player.sendMessage(
+Text.literal("Следующая страница: ").formatted(Formatting.DARK_GRAY)
+.append(Text.literal("/baltop " + (page + 1)).formatted(Formatting.GRAY)),
+false
+);
+}
+return 1;
+}
 private static int buyItem(ServerPlayerEntity player, Item item, String unitName, Formatting itemColor, long rate, int count) {
 MinecraftServer server = player.getEntityWorld().getServer();
 if (server == null) return 0;
 long totalCost = count * rate;
 EconomyState state = EconomyState.getServerState(server);
+state.registerPlayer(player.getUuid(), player.getName().getString());
 if (!state.subtractBalance(player.getUuid(), totalCost)) {
 player.sendMessage(
 Text.literal("Недостаточно денег! Нужно: ").formatted(Formatting.RED)
@@ -217,6 +284,7 @@ leftToRemove -= take;
 }
 long earned = toRemove * rate;
 EconomyState state = EconomyState.getServerState(server);
+state.registerPlayer(player.getUuid(), player.getName().getString());
 state.addBalance(player.getUuid(), earned);
 syncBalance(player);
 playSuccessSound(player);
@@ -244,6 +312,7 @@ if (player == null) return;
 MinecraftServer server = player.getEntityWorld().getServer();
 if (server == null) return;
 EconomyState state = EconomyState.getServerState(server);
+state.registerPlayer(player.getUuid(), player.getName().getString());
 long balance = state.getBalance(player.getUuid());
 ServerPlayNetworking.send(player, new BalancePayload(balance));
 }
