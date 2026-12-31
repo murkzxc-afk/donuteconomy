@@ -65,7 +65,6 @@ public class DonutEconomyMod implements ModInitializer {
             }
         });
 
-        // Настройка купленного спавнера (Скелет, Зомби, Свинья) сразу после установки в мир
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (world.isClient()) return ActionResult.PASS;
             ItemStack stack = player.getStackInHand(hand);
@@ -109,7 +108,6 @@ public class DonutEconomyMod implements ModInitializer {
                         return 1;
                     }));
 
-            // Команда /shop (открывает магазин, если он включён)
             dispatcher.register(CommandManager.literal("shop")
                     .executes(context -> {
                         ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
@@ -128,9 +126,8 @@ public class DonutEconomyMod implements ModInitializer {
                         return 1;
                     }));
 
-            // Команда /shoptoggle — включает/выключает /shop (только для создателя мира / операторов)
             dispatcher.register(CommandManager.literal("shoptoggle")
-                    .requires(source -> source.hasPermissionLevel(2))
+                    .requires(CommandManager.requirePermissionLevel(CommandManager.GAMEMASTERS_CHECK))
                     .executes(context -> {
                         MinecraftServer server = context.getSource().getServer();
                         EconomyState state = EconomyState.getServerState(server);
@@ -182,7 +179,7 @@ public class DonutEconomyMod implements ModInitializer {
                                                         .append(Text.literal(" игроку " + target.getName().getString()).formatted(Formatting.GREEN)),
                                                 false
                                         );
-target.sendMessage(
+                                        target.sendMessage(
 Text.literal("Вы получили ").formatted(Formatting.GREEN)
 .append(Text.literal("$" + formatted).formatted(Formatting.WHITE, Formatting.BOLD))
 .append(Text.literal(" от игрока " + sender.getName().getString()).formatted(Formatting.GREEN)),
