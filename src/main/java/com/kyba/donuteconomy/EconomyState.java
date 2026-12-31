@@ -2,6 +2,10 @@ package com.kyba.donuteconomy;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.ContainerComponent;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.PersistentState;
@@ -17,6 +21,7 @@ import java.util.UUID;
 public class EconomyState extends PersistentState {
     private final Map<UUID, Long> balances = new HashMap<>();
     private final Map<UUID, String> playerNames = new HashMap<>();
+    private final Map<String, Long> soldCounts = new HashMap<>();
 
     public record PlayerBalanceEntry(UUID uuid, String name, long balance) {}
 
@@ -34,11 +39,16 @@ public class EconomyState extends PersistentState {
                         Map<String, String> map = new HashMap<>();
                         state.playerNames.forEach((uuid, name) -> map.put(uuid.toString(), name));
                         return map;
-                    })
-    ).apply(instance, (balMap, nameMap) -> {
+                    }),
+            Codec.unboundedMap(Codec.STRING, Codec.LONG)
+                    .optionalFieldOf("sold_counts", Map.of())
+                    .forGetter(state -> new HashMap<>(state.soldCounts))
+    ).apply(instance, (balMap, nameMap, soldMap) -> {
         EconomyState state = new EconomyState();
         balMap.forEach((key, val) -> state.balances.put(UUID.fromString(key), val));
         nameMap.forEach((key, val) -> state.playerNames.put(UUID.fromString(key), val));
+        state.soldCounts.putAll(soldMap);
+        PriceManager.updateMarketCache(state.soldCounts);
         return state;
     }));
 
@@ -88,6 +98,55 @@ public class EconomyState extends PersistentState {
         if (current < amount) return false;
         setBalance(uuid, current - amount);
         return true;
+    }
+
+    // Записывает продажу предмета (включая содержимое шалкеров) в динамический рынок
+    public void recordSoldStack(ItemStack stack, int multiplier) {
+        if (stack == null || stack.isEmpty() || !PriceManager.isSellableInSurvival(stack)) return;
+
+        String id = Registries.ITEM.getId(stack.getItem()).toString();
+        long addedCount = (long) stack.getCount() * multiplier;
+        long current = soldCounts.getOrDefault(id, 0L);
+        soldCounts.put(id, Math.min(100_000L, current + addedCount));
+
+        ContainerComponent container = stack.get(DataComponentTypes.CONTAINER);
+        if (container != null) {
+            for (ItemStack inner : container.iterateNonEmpty()) {
+                recordSoldStack(inner, stack.getCount() * multiplier);
+            }
+        }
+
+        PriceManager.updateMarketCache(soldCounts);
+        markDirty();
+    }
+
+    // Постепенное восстановление рынка (спрос растёт, если предмет давно не продавали)
+    public boolean recoverMarketTick() {
+        if (soldCounts.isEmpty()) return false;
+        boolean changed = false;
+
+        for (Map.Entry<String, Long> entry : soldCounts.entrySet()) {
+            long val = entry.getValue();
+            if (val > 0) {
+                long next = Math.max(0L, val - 32L);
+                entry.setValue(next);
+                changed = true;
+            } else if (val > -30L) {
+                // Предметы с низкими продажами постепенно дорожают до +30%..+50%
+                entry.setValue(val - 2L);
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            PriceManager.updateMarketCache(soldCounts);
+            markDirty();
+        }
+        return changed;
+    }
+
+    public Map<String, Long> getSoldCounts() {
+        return new HashMap<>(soldCounts);
     }
 
     public List<PlayerBalanceEntry> getSortedTopBalances() {
