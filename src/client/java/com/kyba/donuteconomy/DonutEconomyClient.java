@@ -30,7 +30,6 @@ public class DonutEconomyClient implements ClientModInitializer {
             context.client().execute(() -> clientBalance = payload.balance());
         });
 
-        // Кнопка переключения HUD в настройках управления (по умолчанию не назначена, можно задать любую в меню)
         toggleHudKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "Переключить HUD баланса",
                 InputUtil.Type.KEYSYM,
@@ -44,7 +43,6 @@ public class DonutEconomyClient implements ClientModInitializer {
             }
         });
 
-        // Клиентская команда /hudbalance для включения/выключения плашки баланса
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommandManager.literal("hudbalance")
                     .executes(context -> {
@@ -53,13 +51,11 @@ public class DonutEconomyClient implements ClientModInitializer {
                     }));
         });
 
-        // Новый API рендера HUD для Minecraft 1.21.11
         HudElementRegistry.addLast(
                 Identifier.of("donuteconomy", "balance_hud"),
                 this::renderBalanceHud
         );
 
-        // Отображение цены при наведении на предмет
         ItemTooltipCallback.EVENT.register((stack, tooltipContext, tooltipType, lines) -> {
             if (!PriceManager.isSellableInSurvival(stack)) return;
 
@@ -119,8 +115,7 @@ public class DonutEconomyClient implements ClientModInitializer {
         int x = screenWidth - boxWidth - 4;
         int y = (screenHeight - boxHeight) / 2;
 
-        // Полупрозрачный тёмный фон
         context.fill(x, y, x + boxWidth, y + boxHeight, 0x90000000);
-        context.drawTextWithShadow(textRenderer, hudText, x + paddingX, y + paddingY, 0xFFFFFF);
+        context.drawTextWithShadow(textRenderer, hudText, x + paddingX, y + paddingY, 0xFFFFFFFF);
     }
 }
