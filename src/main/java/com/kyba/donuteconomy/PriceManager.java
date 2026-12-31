@@ -9,57 +9,33 @@ import net.minecraft.item.Items;
 import net.minecraft.item.SpawnEggItem;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.tag.ItemTags;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.Rarity;
 
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class PriceManager {
     private static final Map<Item, Long> CUSTOM_PRICES = new HashMap<>();
-    private static final Set<Item> UNOBTAINABLE_ITEMS = new HashSet<>();
+    private static final Set<Item> UNOBTAINABLE_ITEMS = Set.of(
+            Items.AIR, Items.BARRIER, Items.BEDROCK, Items.COMMAND_BLOCK,
+            Items.CHAIN_COMMAND_BLOCK, Items.REPEATING_COMMAND_BLOCK,
+            Items.COMMAND_BLOCK_MINECART, Items.STRUCTURE_BLOCK,
+            Items.STRUCTURE_VOID, Items.JIGSAW, Items.LIGHT, Items.DEBUG_STICK,
+            Items.KNOWLEDGE_BOOK, Items.SPAWNER, Items.TRIAL_SPAWNER,
+            Items.VAULT, Items.END_PORTAL_FRAME, Items.REINFORCED_DEEPSLATE,
+            Items.BUDDING_AMETHYST, Items.INFESTED_STONE, Items.INFESTED_COBBLESTONE,
+            Items.INFESTED_STONE_BRICKS, Items.INFESTED_MOSSY_STONE_BRICKS,
+            Items.INFESTED_CRACKED_STONE_BRICKS, Items.INFESTED_CHISELED_STONE_BRICKS,
+            Items.INFESTED_DEEPSLATE, Items.PETRIFIED_OAK_SLAB, Items.PLAYER_HEAD,
+            Items.FARMLAND, Items.DIRT_PATH, Items.FROGSPAWN
+    );
 
-    // Синхронизированная карта продаж (id предмета -> условный объём продаж)
     private static final Map<String, Long> CLIENT_SOLD_COUNTS = new ConcurrentHashMap<>();
 
     static {
-        // Недоступные в выживании предметы (ценность = 0, тултип не показывается)
-        UNOBTAINABLE_ITEMS.add(Items.AIR);
-        UNOBTAINABLE_ITEMS.add(Items.BARRIER);
-        UNOBTAINABLE_ITEMS.add(Items.BEDROCK);
-        UNOBTAINABLE_ITEMS.add(Items.COMMAND_BLOCK);
-        UNOBTAINABLE_ITEMS.add(Items.CHAIN_COMMAND_BLOCK);
-        UNOBTAINABLE_ITEMS.add(Items.REPEATING_COMMAND_BLOCK);
-        UNOBTAINABLE_ITEMS.add(Items.COMMAND_BLOCK_MINECART);
-        UNOBTAINABLE_ITEMS.add(Items.STRUCTURE_BLOCK);
-        UNOBTAINABLE_ITEMS.add(Items.STRUCTURE_VOID);
-        UNOBTAINABLE_ITEMS.add(Items.JIGSAW);
-        UNOBTAINABLE_ITEMS.add(Items.LIGHT);
-        UNOBTAINABLE_ITEMS.add(Items.DEBUG_STICK);
-        UNOBTAINABLE_ITEMS.add(Items.KNOWLEDGE_BOOK);
-        UNOBTAINABLE_ITEMS.add(Items.SPAWNER);
-        UNOBTAINABLE_ITEMS.add(Items.TRIAL_SPAWNER);
-        UNOBTAINABLE_ITEMS.add(Items.VAULT);
-        UNOBTAINABLE_ITEMS.add(Items.END_PORTAL_FRAME);
-        UNOBTAINABLE_ITEMS.add(Items.REINFORCED_DEEPSLATE);
-        UNOBTAINABLE_ITEMS.add(Items.BUDDING_AMETHYST);
-        UNOBTAINABLE_ITEMS.add(Items.INFESTED_STONE);
-        UNOBTAINABLE_ITEMS.add(Items.INFESTED_COBBLESTONE);
-        UNOBTAINABLE_ITEMS.add(Items.INFESTED_STONE_BRICKS);
-        UNOBTAINABLE_ITEMS.add(Items.INFESTED_MOSSY_STONE_BRICKS);
-        UNOBTAINABLE_ITEMS.add(Items.INFESTED_CRACKED_STONE_BRICKS);
-        UNOBTAINABLE_ITEMS.add(Items.INFESTED_CHISELED_STONE_BRICKS);
-        UNOBTAINABLE_ITEMS.add(Items.INFESTED_DEEPSLATE);
-        UNOBTAINABLE_ITEMS.add(Items.PETRIFIED_OAK_SLAB);
-        UNOBTAINABLE_ITEMS.add(Items.PLAYER_HEAD);
-        UNOBTAINABLE_ITEMS.add(Items.FARMLAND);
-        UNOBTAINABLE_ITEMS.add(Items.DIRT_PATH);
-        UNOBTAINABLE_ITEMS.add(Items.FROGSPAWN);
-
-        // Редкие предметы и экипировка
         CUSTOM_PRICES.put(Items.DRAGON_EGG, 50_000L);
         CUSTOM_PRICES.put(Items.ELYTRA, 25_000L);
         CUSTOM_PRICES.put(Items.MACE, 20_000L);
@@ -71,7 +47,6 @@ public class PriceManager {
         CUSTOM_PRICES.put(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 3_500L);
         CUSTOM_PRICES.put(Items.TOTEM_OF_UNDYING, 3_000L);
 
-        // Незерит (блок = 9 слитков)
         CUSTOM_PRICES.put(Items.NETHERITE_BLOCK, 22_500L);
         CUSTOM_PRICES.put(Items.NETHERITE_INGOT, 2_500L);
         CUSTOM_PRICES.put(Items.NETHERITE_SCRAP, 600L);
@@ -89,7 +64,6 @@ public class PriceManager {
         CUSTOM_PRICES.put(Items.SPONGE, 200L);
         CUSTOM_PRICES.put(Items.WET_SPONGE, 180L);
 
-        // Руды и базовые ресурсы
         CUSTOM_PRICES.put(Items.DIAMOND_BLOCK, 2_250L);
         CUSTOM_PRICES.put(Items.DIAMOND, 250L);
         CUSTOM_PRICES.put(Items.GOLD_BLOCK, 2_250L);
@@ -114,7 +88,6 @@ public class PriceManager {
         CUSTOM_PRICES.put(Items.QUARTZ_BLOCK, 48L);
         CUSTOM_PRICES.put(Items.QUARTZ, 12L);
 
-        // Мобы, фермы и полезные расходники
         CUSTOM_PRICES.put(Items.BLAZE_ROD, 35L);
         CUSTOM_PRICES.put(Items.BLAZE_POWDER, 15L);
         CUSTOM_PRICES.put(Items.ENDER_PEARL, 20L);
@@ -150,21 +123,13 @@ public class PriceManager {
     public static boolean isSellableInSurvival(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         Item item = stack.getItem();
+        if (UNOBTAINABLE_ITEMS.contains(item) || item instanceof SpawnEggItem) return false;
 
-        if (UNOBTAINABLE_ITEMS.contains(item) || item instanceof SpawnEggItem) {
-            return false;
-        }
-
-        Identifier id = Registries.ITEM.getId(item);
-        String path = id.getPath();
-        if (path.contains("command_block") || path.contains("structure_")
-                || path.contains("jigsaw") || path.contains("barrier")
-                || path.contains("debug") || path.contains("spawner")
-                || path.contains("infested_")) {
-            return false;
-        }
-
-        return true;
+        String path = Registries.ITEM.getId(item).getPath();
+        return !path.contains("command_block") && !path.contains("structure_")
+                && !path.contains("jigsaw") && !path.contains("barrier")
+                && !path.contains("debug") && !path.contains("spawner")
+                && !path.contains("infested_");
     }
 
     public static long getBaseUnitPrice(ItemStack stack) {
@@ -175,7 +140,6 @@ public class PriceManager {
         if (CUSTOM_PRICES.containsKey(item)) {
             basePrice = CUSTOM_PRICES.get(item);
         } else if (stack.isIn(ItemTags.SHULKER_BOXES)) {
-            // Все 16 цветных шалкеров стоят как обычный шалкер
             basePrice = 1_800L;
         } else {
             Rarity rarity = stack.getOrDefault(DataComponentTypes.RARITY, Rarity.COMMON);
@@ -187,10 +151,7 @@ public class PriceManager {
             };
         }
 
-        if (stack.hasEnchantments()) {
-            basePrice += 150L;
-        }
-
+        if (stack.hasEnchantments()) basePrice += 150L;
         return basePrice;
     }
 
@@ -199,69 +160,57 @@ public class PriceManager {
         String id = Registries.ITEM.getId(stack.getItem()).toString();
         long soldVolume = CLIENT_SOLD_COUNTS.getOrDefault(id, 0L);
 
-        // Отрицательный soldVolume означает дефицит (цена до +50%), положительный — переизбыток (цена до -75%)
         if (soldVolume < 0) {
-            double bonus = Math.min(0.50, Math.abs(soldVolume) * 0.01);
-            return 1.0 + bonus;
+            return 1.0 + Math.min(0.50, Math.abs(soldVolume) * 0.01);
         }
-
-        // Каждые 64 проданных предмета снижают цену на 2%, минимум 25% от базовой
-        double steps = soldVolume / 64.0;
-        double reduction = steps * 0.02;
-        return Math.max(0.25, 1.0 - reduction);
+        return Math.max(0.25, 1.0 - (soldVolume / 64.0) * 0.02);
     }
 
-    // Цена одного самого предмета (без содержимого внутри) с учётом динамического рынка
     public static long getSingleItemOnlyPrice(ItemStack stack) {
         long base = getBaseUnitPrice(stack);
         if (base <= 0) return 0L;
-        double mult = getMarketMultiplier(stack);
-        return Math.max(1L, Math.round(base * mult));
+        return Math.max(1L, Math.round(base * getMarketMultiplier(stack)));
     }
 
-    // Полная цена стака, включая все предметы внутри шалкеров/контейнеров
     public static long getStackPrice(ItemStack stack) {
         if (!isSellableInSurvival(stack)) return 0L;
-
         long shellTotal = getSingleItemOnlyPrice(stack) * stack.getCount();
         long contentsTotal = 0L;
 
         ContainerComponent container = stack.get(DataComponentTypes.CONTAINER);
-if (container != null) {
-for (ItemStack innerStack : container.iterateNonEmpty()) {
-if (isSellableInSurvival(innerStack)) {
-contentsTotal += getStackPrice(innerStack);
-}
-}
-// Если сам шалкер сдублирован в стаке (>1 шт), умножаем содержимое на количество шалкеров
-contentsTotal *= stack.getCount();
-}
-return shellTotal + contentsTotal;
-}
-public static boolean hasContainerContents(ItemStack stack) {
-ContainerComponent container = stack.get(DataComponentTypes.CONTAINER);
-if (container == null) return false;
-for (ItemStack inner : container.iterateNonEmpty()) {
-if (!inner.isEmpty()) return true;
-}
-return false;
-}
-public static String formatMoney(long amount) {
-if (amount >= 1_000_000_000_000L) return formatUnit(amount, 1_000_000_000_000.0, "T");
-if (amount >= 1_000_000_000L) return formatUnit(amount, 1_000_000_000.0, "B");
-if (amount >= 1_000_000L) return formatUnit(amount, 1_000_000.0, "M");
-if (amount >= 10_000L) return formatUnit(amount, 1_000.0, "k");
-return String.valueOf(amount);
-}
-private static String formatUnit(long amount, double divisor, String suffix) {
-double val = amount / divisor;
-if (val == (long) val) {
-return String.format("%d%s", (long) val, suffix);
-}
-String formatted = String.format(java.util.Locale.US, "%.1f", val);
-if (formatted.endsWith(".0")) {
-formatted = formatted.substring(0, formatted.length() - 2);
-}
-return formatted + suffix;
-}
+        if (container != null) {
+            for (ItemStack innerStack : container.iterateNonEmpty()) {
+                if (isSellableInSurvival(innerStack)) {
+                    contentsTotal += getStackPrice(innerStack);
+                }
+            }
+            contentsTotal *= stack.getCount();
+        }
+        return shellTotal + contentsTotal;
+    }
+
+    public static boolean hasContainerContents(ItemStack stack) {
+        ContainerComponent container = stack.get(DataComponentTypes.CONTAINER);
+        if (container == null) return false;
+        for (ItemStack inner : container.iterateNonEmpty()) {
+            if (!inner.isEmpty()) return true;
+        }
+        return false;
+    }
+
+    public static String formatMoney(long amount) {
+        if (amount >= 1_000_000_000_000L) return formatUnit(amount, 1_000_000_000_000.0, "T");
+        if (amount >= 1_000_000_000L) return formatUnit(amount, 1_000_000_000.0, "B");
+        if (amount >= 1_000_000L) return formatUnit(amount, 1_000_000.0, "M");
+        if (amount >= 10_000L) return formatUnit(amount, 1_000.0, "k");
+        return String.valueOf(amount);
+    }
+
+    private static String formatUnit(long amount, double divisor, String suffix) {
+        double val = amount / divisor;
+        if (val == (long) val) return String.format("%d%s", (long) val, suffix);
+        String formatted = String.format(java.util.Locale.US, "%.1f", val);
+        if (formatted.endsWith(".0")) formatted = formatted.substring(0, formatted.length() - 2);
+        return formatted + suffix;
+    }
 }
