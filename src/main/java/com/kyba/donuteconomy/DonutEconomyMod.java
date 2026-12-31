@@ -24,8 +24,8 @@ import net.minecraft.util.Formatting;
 import java.util.List;
 
 public class DonutEconomyMod implements ModInitializer {
-    private static final long DIAMOND_RATE = 500L; // $500 <-> 1 алмаз
-    private static final long GOLD_RATE = 250L;    // $250 <-> 1 золотой слиток
+    private static final long DIAMOND_RATE = 500L;
+    private static final long GOLD_RATE = 250L;
     private static final int BALTOP_PAGE_SIZE = 10;
     private static int marketTickCounter = 0;
 
@@ -42,7 +42,6 @@ public class DonutEconomyMod implements ModInitializer {
             syncMarket(player);
         });
 
-        // Каждые 5 минут (6000 тиков) рынок немного восстанавливает цены
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             marketTickCounter++;
             if (marketTickCounter >= 6000) {
@@ -55,7 +54,6 @@ public class DonutEconomyMod implements ModInitializer {
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-            // Команда /sell доступна всем игрокам
             dispatcher.register(CommandManager.literal("sell")
                     .executes(context -> {
                         ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
@@ -66,7 +64,6 @@ public class DonutEconomyMod implements ModInitializer {
                         return 1;
                     }));
 
-            // Команда /pay <игрок> <сумма>
             dispatcher.register(CommandManager.literal("pay")
                     .then(CommandManager.argument("target", EntityArgumentType.player())
                             .then(CommandManager.argument("amount", LongArgumentType.longArg(1))
@@ -110,7 +107,6 @@ public class DonutEconomyMod implements ModInitializer {
                                         return 1;
                                     }))));
 
-            // Команда /baltop [страница]
             dispatcher.register(CommandManager.literal("baltop")
                     .executes(context -> showBaltop(context.getSource().getPlayerOrThrow(), 1))
                     .then(CommandManager.argument("page", IntegerArgumentType.integer(1))
@@ -119,7 +115,6 @@ public class DonutEconomyMod implements ModInitializer {
                                     IntegerArgumentType.getInteger(context, "page")
                             ))));
 
-            // Команда /convert (двусторонний обмен алмазов и золота)
             dispatcher.register(CommandManager.literal("convert")
                     .then(CommandManager.literal("diamond")
                             .then(CommandManager.literal("buy")
@@ -157,12 +152,14 @@ public class DonutEconomyMod implements ModInitializer {
                                             .executes(context -> buyItem(
                                                     context.getSource().getPlayerOrThrow(),
                                                     Items.GOLD_INGOT,
-                                                GOLD_RATE,
-IntegerArgumentType.getInteger(context, "count")
-))))
-.then(CommandManager.literal("sell")
-.then(CommandManager.literal("all")
-.executes(context -> sellItem(
+                                                    "зол. слитков",
+                                                    Formatting.GOLD,
+                                                    GOLD_RATE,
+                                                    IntegerArgumentType.getInteger(context, "count")
+                                            ))))
+                            .then(CommandManager.literal("sell")
+                                    .then(CommandManager.literal("all")
+                                            .executes(context -> sellItem(
 context.getSource().getPlayerOrThrow(),
 Items.GOLD_INGOT,
 "зол. слитков",
@@ -346,5 +343,3 @@ ServerPlayNetworking.send(player, payload);
 }
 }
 }
-                                                    "зол. слитков",
-                                                    Formatting.GOLD,
