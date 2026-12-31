@@ -89,7 +89,6 @@ public class DonutEconomyClient implements ClientModInitializer {
             if (client.currentScreen instanceof HandledScreen handledScreen) {
                 String title = handledScreen.getTitle().getString();
                 if ("Shop".equals(title) || "Sell".equals(title)) {
-                    // В меню Shop и Sell скрываем цену продажи у предметов внутри системного контейнера
                     if (client.player != null && handledScreen.getScreenHandler() != null) {
                         for (Slot slot : handledScreen.getScreenHandler().slots) {
                             if (slot.getStack() == stack && slot.inventory != client.player.getInventory()) {
@@ -169,8 +168,7 @@ public class DonutEconomyClient implements ClientModInitializer {
         TextRenderer textRenderer = client.textRenderer;
         Text hudText = Text.literal("$ ")
                 .formatted(Formatting.GREEN, Formatting.BOLD)
-                .append(Text.literal("Money ").formatted(Formatting.WHITE))
-                .append(Text.literal(PriceManager.formatMoney(clientBalance)).formatted(Formatting.GREEN, Formatting.BOLD));
+                .append(Text.literal(PriceManager.formatMoney(clientBalance)).formatted(Formatting.WHITE, Formatting.BOLD));
 
         int textWidth = textRenderer.getWidth(hudText);
         int textHeight = textRenderer.fontHeight;
