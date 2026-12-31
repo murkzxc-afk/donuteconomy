@@ -22,7 +22,9 @@ import org.lwjgl.glfw.GLFW;
 public class DonutEconomyClient implements ClientModInitializer {
     private static long clientBalance = 0L;
     private static boolean hudEnabled = true;
+    private static boolean tooltipPriceEnabled = true;
     private static KeyBinding toggleHudKey;
+    private static KeyBinding togglePriceKey;
 
     @Override
     public void onInitializeClient() {
@@ -37,9 +39,19 @@ public class DonutEconomyClient implements ClientModInitializer {
                 KeyBinding.Category.MISC
         ));
 
+        togglePriceKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "Переключить показ цен на предметах",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_UNKNOWN,
+                KeyBinding.Category.MISC
+        ));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (toggleHudKey.wasPressed()) {
                 toggleHud(client);
+            }
+            while (togglePriceKey.wasPressed()) {
+                toggleTooltipPrice(client);
             }
         });
 
@@ -47,6 +59,12 @@ public class DonutEconomyClient implements ClientModInitializer {
             dispatcher.register(ClientCommandManager.literal("hudbalance")
                     .executes(context -> {
                         toggleHud(MinecraftClient.getInstance());
+                        return 1;
+                    }));
+
+            dispatcher.register(ClientCommandManager.literal("hudprice")
+                    .executes(context -> {
+                        toggleTooltipPrice(MinecraftClient.getInstance());
                         return 1;
                     }));
         });
@@ -57,6 +75,7 @@ public class DonutEconomyClient implements ClientModInitializer {
         );
 
         ItemTooltipCallback.EVENT.register((stack, tooltipContext, tooltipType, lines) -> {
+            if (!tooltipPriceEnabled) return;
             if (!PriceManager.isSellableInSurvival(stack)) return;
 
             long unitPrice = PriceManager.getUnitPrice(stack);
@@ -84,6 +103,19 @@ public class DonutEconomyClient implements ClientModInitializer {
                     : Text.literal("отключено").formatted(Formatting.RED, Formatting.BOLD);
             client.player.sendMessage(
                     Text.literal("Отображение баланса: ").formatted(Formatting.GRAY).append(status),
+                    true
+            );
+        }
+    }
+
+    private static void toggleTooltipPrice(MinecraftClient client) {
+        tooltipPriceEnabled = !tooltipPriceEnabled;
+        if (client.player != null) {
+            Text status = tooltipPriceEnabled
+                    ? Text.literal("включено").formatted(Formatting.GREEN, Formatting.BOLD)
+                    : Text.literal("отключено").formatted(Formatting.RED, Formatting.BOLD);
+            client.player.sendMessage(
+                    Text.literal("Отображение цен на предметах: ").formatted(Formatting.GRAY).append(status),
                     true
             );
         }
