@@ -1,0 +1,75 @@
+package com.kyba.donuteconomy;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+
+public class DonutEconomyClient implements ClientModInitializer {
+    private static long clientBalance = 0L;
+
+    @Override
+    public void onInitializeClient() {
+        ClientPlayNetworking.registerGlobalReceiver(BalancePayload.ID, (payload, context) -> {
+            context.client().execute(() -> clientBalance = payload.balance());
+        });
+
+        // HUD справа по центру экрана в стиле "$ Money 250B"
+        HudRenderCallback.EVENT.register(this::renderBalanceHud);
+
+        // Отображение цены при наведении на предмет
+        ItemTooltipCallback.EVENT.register((stack, tooltipContext, tooltipType, lines) -> {
+            if (!PriceManager.isSellableInSurvival(stack)) return;
+
+            long unitPrice = PriceManager.getUnitPrice(stack);
+            if (unitPrice <= 0) return;
+
+            long totalPrice = PriceManager.getStackPrice(stack);
+            if (stack.getCount() > 1) {
+                lines.add(Text.literal("Цена: ")
+                        .formatted(Formatting.GRAY)
+                        .append(Text.literal("$" + PriceManager.formatMoney(totalPrice)).formatted(Formatting.GREEN, Formatting.BOLD))
+                        .append(Text.literal(" ($" + PriceManager.formatMoney(unitPrice) + "/шт)").formatted(Formatting.DARK_GRAY)));
+            } else {
+                lines.add(Text.literal("Цена: ")
+                        .formatted(Formatting.GRAY)
+                        .append(Text.literal("$" + PriceManager.formatMoney(unitPrice)).formatted(Formatting.GREEN, Formatting.BOLD)));
+            }
+        });
+    }
+
+    private void renderBalanceHud(DrawContext context, RenderTickCounter tickCounter) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.options.hudHidden) return;
+
+        TextRenderer textRenderer = client.textRenderer;
+        Text hudText = Text.literal("$ ")
+                .formatted(Formatting.GREEN, Formatting.BOLD)
+                .append(Text.literal("Money ").formatted(Formatting.WHITE))
+                .append(Text.literal(PriceManager.formatMoney(clientBalance)).formatted(Formatting.GREEN, Formatting.BOLD));
+
+        int textWidth = textRenderer.getWidth(hudText);
+        int textHeight = textRenderer.fontHeight;
+
+        int paddingX = 6;
+        int paddingY = 4;
+        int boxWidth = textWidth + paddingX * 2;
+        int boxHeight = textHeight + paddingY * 2;
+
+        int screenWidth = context.getScaledWindowWidth();
+        int screenHeight = context.getScaledWindowHeight();
+
+        int x = screenWidth - boxWidth - 4;
+        int y = (screenHeight - boxHeight) / 2;
+
+        // Полупрозрачный тёмный фон как на скриншоте
+        context.fill(x, y, x + boxWidth, y + boxHeight, 0x90000000);
+        context.drawTextWithShadow(textRenderer, hudText, x + paddingX, y + paddingY, 0xFFFFFF);
+    }
+}
