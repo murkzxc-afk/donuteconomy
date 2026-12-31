@@ -3,13 +3,14 @@ package com.kyba.donuteconomy;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
 
 public class DonutEconomyClient implements ClientModInitializer {
     private static long clientBalance = 0L;
@@ -20,8 +21,11 @@ public class DonutEconomyClient implements ClientModInitializer {
             context.client().execute(() -> clientBalance = payload.balance());
         });
 
-        // HUD справа по центру экрана в стиле "$ Money 250B"
-        HudRenderCallback.EVENT.register(this::renderBalanceHud);
+        // Новый API рендера HUD для Minecraft 1.21.11
+        HudElementRegistry.addLast(
+                Identifier.of("donuteconomy", "balance_hud"),
+                this::renderBalanceHud
+        );
 
         // Отображение цены при наведении на предмет
         ItemTooltipCallback.EVENT.register((stack, tooltipContext, tooltipType, lines) -> {
@@ -68,7 +72,7 @@ public class DonutEconomyClient implements ClientModInitializer {
         int x = screenWidth - boxWidth - 4;
         int y = (screenHeight - boxHeight) / 2;
 
-        // Полупрозрачный тёмный фон как на скриншоте
+        // Полупрозрачный тёмный фон
         context.fill(x, y, x + boxWidth, y + boxHeight, 0x90000000);
         context.drawTextWithShadow(textRenderer, hudText, x + paddingX, y + paddingY, 0xFFFFFF);
     }
