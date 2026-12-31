@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.command.argument.EntityArgumentType;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
@@ -20,8 +21,8 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
 public class DonutEconomyMod implements ModInitializer {
-    private static final long DIAMOND_CONVERT_COST = 500L; // $500 = 1 алмаз
-    private static final long GOLD_CONVERT_VALUE = 250L;   // 1 золотой слиток = $250
+    private static final long DIAMOND_RATE = 500L; // $500 <-> 1 алмаз
+    private static final long GOLD_RATE = 250L;    // $250 <-> 1 золотой слиток
 
     @Override
     public void onInitialize() {
@@ -85,81 +86,150 @@ public class DonutEconomyMod implements ModInitializer {
                                     }))));
 
             // Команда /convert:
-            // /convert diamond <количество>  ($500 = 1 алмаз)
-            // /convert gold                  (1 золотой слиток = $250)
+            // /convert diamond buy <кол-во>  — купить алмазы за деньги ($500 = 1 алмаз)
+            // /convert diamond sell <кол-во> — обменять алмазы на деньги (1 алмаз = $500)
+            // /convert diamond sell all      — обменять все алмазы на деньги
+            // /convert gold buy <кол-во>     — купить золото за деньги ($250 = 1 слиток)
+            // /convert gold sell <кол-во>    — обменять золото на деньги (1 слиток = $250)
+            // /convert gold sell all         — обменять всё золото на деньги
             dispatcher.register(CommandManager.literal("convert")
                     .then(CommandManager.literal("diamond")
-                            .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
-                                    .executes(context -> {
-                                        ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
-                                        int count = IntegerArgumentType.getInteger(context, "count");
-                                        long totalCost = count * DIAMOND_CONVERT_COST;
-
-                                        MinecraftServer server = context.getSource().getServer();
-                                        EconomyState state = EconomyState.getServerState(server);
-
-                                        if (!state.subtractBalance(player.getUuid(), totalCost)) {
-                                            player.sendMessage(
-                                                    Text.literal("Недостаточно денег! Нужно: ").formatted(Formatting.RED)
-                                                            .append(Text.literal("$" + PriceManager.formatMoney(totalCost)).formatted(Formatting.WHITE, Formatting.BOLD)),
-                                                    false
-                                            );
-                                            return 0;
-                                        }
-
-                                        syncBalance(player);
-
-                                        int remaining = count;
-                                        while (remaining > 0) {
-                                            int batch = Math.min(64, remaining);
-                                            ItemStack diamonds = new ItemStack(Items.DIAMOND, batch);
-                                            if (!player.getInventory().insertStack(diamonds)) {
-                                                player.dropItem(diamonds, false);
-                                            }
-                                            remaining -= batch;
-                                        }
-
-                                        player.getEntityWorld().playSound(
-                                                null,
-                                                player.getBlockPos(),
-                                                SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP,
-                                                SoundCategory.MASTER,
-                                                1.0f,
-                                                1.2f
-                                        );
-
-                                        player.sendMessage(
-                                                Text.literal("Вы обменяли ").formatted(Formatting.GREEN)
-                                                        .append(Text.literal("$" + PriceManager.formatMoney(totalCost)).formatted(Formatting.WHITE, Formatting.BOLD))
-                                                        .append(Text.literal(" на ").formatted(Formatting.GREEN))
-                                                        .append(Text.literal(count + " алм.").formatted(Formatting.AQUA, Formatting.BOLD)),
-                                                false
-                                        );
-                                        return 1;
-                                    })))
+                            .then(CommandManager.literal("buy")
+                                    .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
+                                            .executes(context -> buyItem(
+                                                    context.getSource().getPlayerOrThrow(),
+                                                    Items.DIAMOND,
+                                                    "алм.",
+                                                    Formatting.AQUA,
+                                                    DIAMOND_RATE,
+                                                    IntegerArgumentType.getInteger(context, "count")
+                                            ))))
+                            .then(CommandManager.literal("sell")
+                                    .then(CommandManager.literal("all")
+                                            .executes(context -> sellItem(
+                                                    context.getSource().getPlayerOrThrow(),
+                                                    Items.DIAMOND,
+                                                    "алм.",
+                                                    Formatting.AQUA,
+                                                    DIAMOND_RATE,
+                                                    Integer.MAX_VALUE
+                                            )))
+                                    .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
+                                            .executes(context -> sellItem(
+                                                    context.getSource().getPlayerOrThrow(),
+                                                    Items.DIAMOND,
+                                                    "алм.",
+                                                    Formatting.AQUA,
+                                                    DIAMOND_RATE,
+                                                    IntegerArgumentType.getInteger(context, "count")
+                                            )))))
                     .then(CommandManager.literal("gold")
-                            .executes(context -> {
-                                ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
-                                int goldCount = 0;
-
-                                for (int i = 0; i < player.getInventory().size(); i++) {
-                                    ItemStack stack = player.getInventory().getStack(i);
-                                    if (!stack.isEmpty() && stack.isOf(Items.GOLD_INGOT)) {
-                                        goldCount += stack.getCount();
-                                        player.getInventory().setStack(i, ItemStack.EMPTY);
-                                    }
-                                }
-
-                                if (goldCount == 0) {
-                                    player.sendMessage(Text.literal("У вас в инвентаре нет золотых слитков!").formatted(Formatting.RED), false);
-                                    return 0;
-                                }
-
-                                long earned = goldCount * GOLD_CONVERT_VALUE;
-MinecraftServer server = context.getSource().getServer();
+                            .then(CommandManager.literal("buy")
+                                    .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
+                                            .executes(context -> buyItem(
+                                                    context.getSource().getPlayerOrThrow(),
+                                                    Items.GOLD_INGOT,
+                                                    "зол. слитков",
+                                                    Formatting.GOLD,
+                                                    GOLD_RATE,
+                                                    IntegerArgumentType.getInteger(context, "count")
+                                            ))))
+                            .then(CommandManager.literal("sell")
+                                    .then(CommandManager.literal("all")
+                                            .executes(context -> sellItem(
+                                                    context.getSource().getPlayerOrThrow(),
+                                                    Items.GOLD_INGOT,
+                                                    "зол. слитков",
+                                                    Formatting.GOLD,
+                                                    GOLD_RATE,
+                                                    Integer.MAX_VALUE
+                                            )))
+                                    .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
+                                            .executes(context -> sellItem(
+                                                    context.getSource().getPlayerOrThrow(),
+                                                    Items.GOLD_INGOT,
+"зол. слитков",
+Formatting.GOLD,
+GOLD_RATE,
+IntegerArgumentType.getInteger(context, "count")
+))))));
+});
+}
+private static int buyItem(ServerPlayerEntity player, Item item, String unitName, Formatting itemColor, long rate, int count) {
+MinecraftServer server = player.getEntityWorld().getServer();
+if (server == null) return 0;
+long totalCost = count * rate;
+EconomyState state = EconomyState.getServerState(server);
+if (!state.subtractBalance(player.getUuid(), totalCost)) {
+player.sendMessage(
+Text.literal("Недостаточно денег! Нужно: ").formatted(Formatting.RED)
+.append(Text.literal("$" + PriceManager.formatMoney(totalCost)).formatted(Formatting.WHITE, Formatting.BOLD)),
+false
+);
+return 0;
+}
+syncBalance(player);
+int remaining = count;
+while (remaining > 0) {
+int batch = Math.min(64, remaining);
+ItemStack stack = new ItemStack(item, batch);
+if (!player.getInventory().insertStack(stack)) {
+player.dropItem(stack, false);
+}
+remaining -= batch;
+}
+playSuccessSound(player);
+player.sendMessage(
+Text.literal("Вы обменяли ").formatted(Formatting.GREEN)
+.append(Text.literal("$" + PriceManager.formatMoney(totalCost)).formatted(Formatting.WHITE, Formatting.BOLD))
+.append(Text.literal(" на ").formatted(Formatting.GREEN))
+.append(Text.literal(count + " " + unitName).formatted(itemColor, Formatting.BOLD)),
+false
+);
+return 1;
+}
+private static int sellItem(ServerPlayerEntity player, Item item, String unitName, Formatting itemColor, long rate, int maxCount) {
+MinecraftServer server = player.getEntityWorld().getServer();
+if (server == null) return 0;
+int available = 0;
+for (int i = 0; i < player.getInventory().size(); i++) {
+ItemStack stack = player.getInventory().getStack(i);
+if (!stack.isEmpty() && stack.isOf(item)) {
+available += stack.getCount();
+}
+}
+if (available == 0) {
+player.sendMessage(Text.literal("У вас в инвентаре нет нужных предметов (" + unitName + ")!").formatted(Formatting.RED), false);
+return 0;
+}
+int toRemove = Math.min(available, maxCount);
+int leftToRemove = toRemove;
+for (int i = 0; i < player.getInventory().size() && leftToRemove > 0; i++) {
+ItemStack stack = player.getInventory().getStack(i);
+if (!stack.isEmpty() && stack.isOf(item)) {
+int take = Math.min(stack.getCount(), leftToRemove);
+stack.decrement(take);
+if (stack.isEmpty()) {
+player.getInventory().setStack(i, ItemStack.EMPTY);
+}
+leftToRemove -= take;
+}
+}
+long earned = toRemove * rate;
 EconomyState state = EconomyState.getServerState(server);
 state.addBalance(player.getUuid(), earned);
 syncBalance(player);
+playSuccessSound(player);
+player.sendMessage(
+Text.literal("Вы обменяли ").formatted(Formatting.GREEN)
+.append(Text.literal(toRemove + " " + unitName).formatted(itemColor, Formatting.BOLD))
+.append(Text.literal(" на ").formatted(Formatting.GREEN))
+.append(Text.literal("$" + PriceManager.formatMoney(earned)).formatted(Formatting.WHITE, Formatting.BOLD)),
+false
+);
+return 1;
+}
+private static void playSuccessSound(ServerPlayerEntity player) {
 player.getEntityWorld().playSound(
 null,
 player.getBlockPos(),
@@ -168,16 +238,6 @@ SoundCategory.MASTER,
 1.0f,
 1.2f
 );
-player.sendMessage(
-Text.literal("Вы обменяли ").formatted(Formatting.GREEN)
-.append(Text.literal(goldCount + " зол. слитков").formatted(Formatting.GOLD, Formatting.BOLD))
-.append(Text.literal(" на ").formatted(Formatting.GREEN))
-.append(Text.literal("$" + PriceManager.formatMoney(earned)).formatted(Formatting.WHITE, Formatting.BOLD)),
-false
-);
-return 1;
-})));
-});
 }
 public static void syncBalance(ServerPlayerEntity player) {
 if (player == null) return;
