@@ -1,8 +1,5 @@
 package com.kyba.donuteconomy;
 
-import com.kyba.donuteconomy.BalancePayload;
-import com.kyba.donuteconomy.MarketPayload;
-import com.kyba.donuteconomy.PriceManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -14,9 +11,11 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -85,6 +84,21 @@ public class DonutEconomyClient implements ClientModInitializer {
         ItemTooltipCallback.EVENT.register((stack, tooltipContext, tooltipType, lines) -> {
             if (!tooltipPriceEnabled) return;
             if (!PriceManager.isSellableInSurvival(stack)) return;
+
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.currentScreen instanceof HandledScreen handledScreen) {
+                String title = handledScreen.getTitle().getString();
+                if ("Shop".equals(title) || "Sell".equals(title)) {
+                    // В меню Shop и Sell скрываем цену продажи у предметов внутри системного контейнера
+                    if (client.player != null && handledScreen.getScreenHandler() != null) {
+                        for (Slot slot : handledScreen.getScreenHandler().slots) {
+                            if (slot.getStack() == stack && slot.inventory != client.player.getInventory()) {
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
 
             long totalPrice = PriceManager.getStackPrice(stack);
             if (totalPrice <= 0) return;
