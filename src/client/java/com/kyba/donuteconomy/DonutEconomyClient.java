@@ -1,5 +1,3 @@
-package com.kyba.donuteconomy;
-
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -14,6 +12,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -30,6 +29,10 @@ public class DonutEconomyClient implements ClientModInitializer {
     public void onInitializeClient() {
         ClientPlayNetworking.registerGlobalReceiver(BalancePayload.ID, (payload, context) -> {
             context.client().execute(() -> clientBalance = payload.balance());
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(MarketPayload.ID, (payload, context) -> {
+            context.client().execute(() -> PriceManager.updateMarketCache(payload.soldCounts()));
         });
 
         toggleHudKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -78,19 +81,36 @@ public class DonutEconomyClient implements ClientModInitializer {
             if (!tooltipPriceEnabled) return;
             if (!PriceManager.isSellableInSurvival(stack)) return;
 
-            long unitPrice = PriceManager.getUnitPrice(stack);
-            if (unitPrice <= 0) return;
-
             long totalPrice = PriceManager.getStackPrice(stack);
-            if (stack.getCount() > 1) {
+            if (totalPrice <= 0) return;
+
+            long singleItemPrice = PriceManager.getSingleItemOnlyPrice(stack);
+            double mult = PriceManager.getMarketMultiplier(stack);
+
+            MutableText trendTag = Text.empty();
+            if (mult > 1.01) {
+                int pct = (int) Math.round((mult - 1.0) * 100);
+                trendTag = Text.literal(" ▲+" + pct + "%").formatted(Formatting.AQUA);
+            } else if (mult < 0.99) {
+                int pct = (int) Math.round((1.0 - mult) * 100);
+                trendTag = Text.literal(" ▼-" + pct + "%").formatted(Formatting.RED);
+            }
+
+            if (PriceManager.hasContainerContents(stack)) {
+                lines.add(Text.literal("Цена (с содержимым): ")
+                        .formatted(Formatting.GRAY)
+                        .append(Text.literal("$" + PriceManager.formatMoney(totalPrice)).formatted(Formatting.GREEN, Formatting.BOLD)));
+            } else if (stack.getCount() > 1) {
                 lines.add(Text.literal("Цена: ")
                         .formatted(Formatting.GRAY)
                         .append(Text.literal("$" + PriceManager.formatMoney(totalPrice)).formatted(Formatting.GREEN, Formatting.BOLD))
-                        .append(Text.literal(" ($" + PriceManager.formatMoney(unitPrice) + "/шт)").formatted(Formatting.DARK_GRAY)));
+                        .append(Text.literal(" ($" + PriceManager.formatMoney(singleItemPrice) + "/шт)").formatted(Formatting.DARK_GRAY))
+                        .append(trendTag));
             } else {
                 lines.add(Text.literal("Цена: ")
                         .formatted(Formatting.GRAY)
-                        .append(Text.literal("$" + PriceManager.formatMoney(unitPrice)).formatted(Formatting.GREEN, Formatting.BOLD)));
+                        .append(Text.literal("$" + PriceManager.formatMoney(singleItemPrice)).formatted(Formatting.GREEN, Formatting.BOLD))
+                        .append(trendTag));
             }
         });
     }
