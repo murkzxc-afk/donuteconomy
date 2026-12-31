@@ -22,6 +22,7 @@ public class EconomyState extends PersistentState {
     private final Map<UUID, Long> balances = new HashMap<>();
     private final Map<UUID, String> playerNames = new HashMap<>();
     private final Map<String, Long> soldCounts = new HashMap<>();
+    private boolean shopEnabled = true;
 
     public record PlayerBalanceEntry(UUID uuid, String name, long balance) {}
 
@@ -42,12 +43,16 @@ public class EconomyState extends PersistentState {
                     }),
             Codec.unboundedMap(Codec.STRING, Codec.LONG)
                     .optionalFieldOf("sold_counts", Map.of())
-                    .forGetter(state -> new HashMap<>(state.soldCounts))
-    ).apply(instance, (balMap, nameMap, soldMap) -> {
+                    .forGetter(state -> new HashMap<>(state.soldCounts)),
+            Codec.BOOL
+                    .optionalFieldOf("shop_enabled", true)
+                    .forGetter(state -> state.shopEnabled)
+    ).apply(instance, (balMap, nameMap, soldMap, shopFlag) -> {
         EconomyState state = new EconomyState();
         balMap.forEach((key, val) -> state.balances.put(UUID.fromString(key), val));
         nameMap.forEach((key, val) -> state.playerNames.put(UUID.fromString(key), val));
         state.soldCounts.putAll(soldMap);
+        state.shopEnabled = shopFlag;
         PriceManager.updateMarketCache(state.soldCounts);
         return state;
     }));
@@ -63,6 +68,15 @@ public class EconomyState extends PersistentState {
         ServerWorld world = server.getWorld(World.OVERWORLD);
         if (world == null) return new EconomyState();
         return world.getPersistentStateManager().getOrCreate(TYPE);
+    }
+
+    public boolean isShopEnabled() {
+        return shopEnabled;
+    }
+
+    public void setShopEnabled(boolean enabled) {
+        this.shopEnabled = enabled;
+        markDirty();
     }
 
     public void registerPlayer(UUID uuid, String name) {
@@ -100,7 +114,6 @@ public class EconomyState extends PersistentState {
         return true;
     }
 
-    // Записывает продажу предмета (включая содержимое шалкеров) в динамический рынок
     public void recordSoldStack(ItemStack stack, int multiplier) {
         if (stack == null || stack.isEmpty() || !PriceManager.isSellableInSurvival(stack)) return;
 
@@ -120,7 +133,6 @@ public class EconomyState extends PersistentState {
         markDirty();
     }
 
-    // Постепенное восстановление рынка (спрос растёт, если предмет давно не продавали)
     public boolean recoverMarketTick() {
         if (soldCounts.isEmpty()) return false;
         boolean changed = false;
@@ -132,7 +144,6 @@ public class EconomyState extends PersistentState {
                 entry.setValue(next);
                 changed = true;
             } else if (val > -30L) {
-                // Предметы с низкими продажами постепенно дорожают до +30%..+50%
                 entry.setValue(val - 2L);
                 changed = true;
             }
