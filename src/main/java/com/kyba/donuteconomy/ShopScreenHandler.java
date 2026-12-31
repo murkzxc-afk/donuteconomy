@@ -73,7 +73,6 @@ public class ShopScreenHandler extends GenericContainerScreenHandler {
     private static final int ITEMS_PER_PAGE = 28;
 
     static {
-        // 1. Дерево и декор
         List<ShopEntry> wood = new ArrayList<>();
         wood.add(new ShopEntry(Items.OAK_LOG, 12L, 1));
         wood.add(new ShopEntry(Items.OAK_PLANKS, 4L, 1));
@@ -107,7 +106,6 @@ public class ShopScreenHandler extends GenericContainerScreenHandler {
         wood.add(new ShopEntry(Items.AZALEA_LEAVES, 8L, 1));
         CATALOG.put(Category.WOOD, wood);
 
-        // 2. Камни и стройматериалы
         List<ShopEntry> stone = new ArrayList<>();
         stone.add(new ShopEntry(Items.COBBLESTONE, 4L, 1));
         stone.add(new ShopEntry(Items.STONE, 6L, 1));
@@ -144,7 +142,6 @@ public class ShopScreenHandler extends GenericContainerScreenHandler {
         stone.add(new ShopEntry(Items.CRYING_OBSIDIAN, 180L, 1));
         CATALOG.put(Category.STONE, stone);
 
-        // 3. Ресурсы, редстоун и фермы
         List<ShopEntry> redstone = new ArrayList<>();
         redstone.add(new ShopEntry(Items.COAL, 20L, 1));
         redstone.add(new ShopEntry(Items.COPPER_INGOT, 25L, 1));
@@ -176,7 +173,6 @@ public class ShopScreenHandler extends GenericContainerScreenHandler {
         redstone.add(new ShopEntry(Items.BEACON, 35_000L, 1));
         CATALOG.put(Category.REDSTONE, redstone);
 
-        // 4. Зелья, еда и расходники для PvP/путешествий
         List<ShopEntry> potions = new ArrayList<>();
         potions.add(new ShopEntry(Items.ENDER_PEARL, 60L, 16));
         potions.add(new ShopEntry(Items.EXPERIENCE_BOTTLE, 90L, 16));
@@ -192,13 +188,12 @@ public class ShopScreenHandler extends GenericContainerScreenHandler {
         potions.add(ShopEntry.potion(Items.POTION, Potions.STRONG_SWIFTNESS, 600L));
         potions.add(ShopEntry.potion(Items.POTION, Potions.LONG_FIRE_RESISTANCE, 500L));
         potions.add(ShopEntry.potion(Items.POTION, Potions.LONG_INVISIBILITY, 650L));
-potions.add(ShopEntry.potion(Items.POTION, Potions.LONG_NIGHT_VISION, 400L));
+        potions.add(ShopEntry.potion(Items.POTION, Potions.LONG_NIGHT_VISION, 400L));
 potions.add(ShopEntry.potion(Items.POTION, Potions.LONG_WATER_BREATHING, 400L));
 potions.add(ShopEntry.potion(Items.SPLASH_POTION, Potions.STRONG_HEALING, 650L));
 potions.add(ShopEntry.potion(Items.SPLASH_POTION, Potions.STRONG_REGENERATION, 800L));
 potions.add(ShopEntry.potion(Items.SPLASH_POTION, Potions.STRONG_TURTLE_MASTER, 1_200L));
 CATALOG.put(Category.POTIONS, potions);
-// 5. Все топовые зачарования (Книги)
 List enchants = new ArrayList<>();
 enchants.add(ShopEntry.enchant(Enchantments.MENDING, 1, 6_500L));
 enchants.add(ShopEntry.enchant(Enchantments.UNBREAKING, 3, 3_500L));
@@ -241,7 +236,6 @@ enchants.add(ShopEntry.enchant(Enchantments.WIND_BURST, 3, 6_000L));
 enchants.add(ShopEntry.enchant(Enchantments.LURE, 3, 2_000L));
 enchants.add(ShopEntry.enchant(Enchantments.LUCK_OF_THE_SEA, 3, 2_000L));
 CATALOG.put(Category.ENCHANTS, enchants);
-// 6. Спавнеры ($10,000 каждый)
 List spawners = new ArrayList<>();
 spawners.add(ShopEntry.spawner(Registries.ENTITY_TYPE.getId(EntityType.SKELETON).toString(), "Спавнер Скелетов", 10_000L));
 spawners.add(ShopEntry.spawner(Registries.ENTITY_TYPE.getId(EntityType.ZOMBIE).toString(), "Спавнер Зомби", 10_000L));
