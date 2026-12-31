@@ -5,13 +5,21 @@ import com.mojang.brigadier.arguments.LongArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.MobSpawnerBlockEntity;
 import net.minecraft.command.argument.EntityArgumentType;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.NbtComponent;
+import net.minecraft.entity.EntityType;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.Registries;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
@@ -19,9 +27,13 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 
 import java.util.List;
+import java.util.Optional;
 
 public class DonutEconomyMod implements ModInitializer {
     private static final long DIAMOND_RATE = 500L;
@@ -53,6 +65,39 @@ public class DonutEconomyMod implements ModInitializer {
             }
         });
 
+        // Настройка купленного спавнера (Скелет, Зомби, Свинья) сразу после установки в мир
+        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
+            if (world.isClient()) return ActionResult.PASS;
+            ItemStack stack = player.getStackInHand(hand);
+            if (!stack.isOf(Items.SPAWNER)) return ActionResult.PASS;
+
+            NbtComponent customData = stack.get(DataComponentTypes.CUSTOM_DATA);
+            if (customData == null) return ActionResult.PASS;
+
+            NbtCompound nbt = customData.copyNbt();
+            Optional<String> entityIdOpt = nbt.getString("DonutSpawnerEntity");
+            if (entityIdOpt.isEmpty()) return ActionResult.PASS;
+
+            Identifier entityId = Identifier.tryParse(entityIdOpt.get());
+            if (entityId == null || !Registries.ENTITY_TYPE.containsId(entityId)) return ActionResult.PASS;
+
+            EntityType<?> entityType = Registries.ENTITY_TYPE.get(entityId);
+            BlockPos targetPos = hitResult.getBlockPos().offset(hitResult.getSide());
+
+            MinecraftServer server = world.getServer();
+            if (server != null) {
+                server.execute(() -> {
+                    BlockEntity be = world.getBlockEntity(targetPos);
+                    if (be instanceof MobSpawnerBlockEntity spawner) {
+                        spawner.setEntityType(entityType, world.getRandom());
+                        spawner.markDirty();
+                        world.updateListeners(targetPos, world.getBlockState(targetPos), world.getBlockState(targetPos), 3);
+                    }
+                });
+            }
+            return ActionResult.PASS;
+        });
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(CommandManager.literal("sell")
                     .executes(context -> {
@@ -61,6 +106,45 @@ public class DonutEconomyMod implements ModInitializer {
                                 (syncId, inv, p) -> new SellScreenHandler(syncId, inv),
                                 Text.literal("Sell")
                         ));
+                        return 1;
+                    }));
+
+            // Команда /shop (открывает магазин, если он включён)
+            dispatcher.register(CommandManager.literal("shop")
+                    .executes(context -> {
+                        ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
+                        MinecraftServer server = context.getSource().getServer();
+                        EconomyState state = EconomyState.getServerState(server);
+
+                        if (!state.isShopEnabled()) {
+                            player.sendMessage(Text.literal("Магазин сейчас отключён создателем сервера.").formatted(Formatting.RED), false);
+                            return 0;
+                        }
+
+                        player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
+                                (syncId, inv, p) -> new ShopScreenHandler(syncId, inv),
+                                Text.literal("Shop")
+                        ));
+                        return 1;
+                    }));
+
+            // Команда /shoptoggle — включает/выключает /shop (только для создателя мира / операторов)
+            dispatcher.register(CommandManager.literal("shoptoggle")
+                    .requires(source -> source.hasPermissionLevel(2))
+                    .executes(context -> {
+                        MinecraftServer server = context.getSource().getServer();
+                        EconomyState state = EconomyState.getServerState(server);
+                        boolean next = !state.isShopEnabled();
+                        state.setShopEnabled(next);
+
+                        Text status = next
+                                ? Text.literal("ВКЛЮЧЁН").formatted(Formatting.GREEN, Formatting.BOLD)
+                                : Text.literal("ВЫКЛЮЧЕН").formatted(Formatting.RED, Formatting.BOLD);
+
+                        context.getSource().sendFeedback(
+                                () -> Text.literal("Магазин /shop теперь ").formatted(Formatting.GRAY).append(status),
+                                true
+                        );
                         return 1;
                     }));
 
@@ -98,68 +182,66 @@ public class DonutEconomyMod implements ModInitializer {
                                                         .append(Text.literal(" игроку " + target.getName().getString()).formatted(Formatting.GREEN)),
                                                 false
                                         );
-                                        target.sendMessage(
-                                                Text.literal("Вы получили ").formatted(Formatting.GREEN)
-                                                        .append(Text.literal("$" + formatted).formatted(Formatting.WHITE, Formatting.BOLD))
-                                                        .append(Text.literal(" от игрока " + sender.getName().getString()).formatted(Formatting.GREEN)),
-                                                false
-                                        );
-                                        return 1;
-                                    }))));
-
-            dispatcher.register(CommandManager.literal("baltop")
-                    .executes(context -> showBaltop(context.getSource().getPlayerOrThrow(), 1))
-                    .then(CommandManager.argument("page", IntegerArgumentType.integer(1))
-                            .executes(context -> showBaltop(
-                                    context.getSource().getPlayerOrThrow(),
-                                    IntegerArgumentType.getInteger(context, "page")
-                            ))));
-
-            dispatcher.register(CommandManager.literal("convert")
-                    .then(CommandManager.literal("diamond")
-                            .then(CommandManager.literal("buy")
-                                    .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
-                                            .executes(context -> buyItem(
-                                                    context.getSource().getPlayerOrThrow(),
-                                                    Items.DIAMOND,
-                                                    "алм.",
-                                                    Formatting.AQUA,
-                                                    DIAMOND_RATE,
-                                                    IntegerArgumentType.getInteger(context, "count")
-                                            ))))
-                            .then(CommandManager.literal("sell")
-                                    .then(CommandManager.literal("all")
-                                            .executes(context -> sellItem(
-                                                    context.getSource().getPlayerOrThrow(),
-                                                    Items.DIAMOND,
-                                                    "алм.",
-                                                    Formatting.AQUA,
-                                                    DIAMOND_RATE,
-                                                    Integer.MAX_VALUE
-                                            )))
-                                    .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
-                                            .executes(context -> sellItem(
-                                                    context.getSource().getPlayerOrThrow(),
-                                                    Items.DIAMOND,
-                                                    "алм.",
-                                                    Formatting.AQUA,
-                                                    DIAMOND_RATE,
-                                                    IntegerArgumentType.getInteger(context, "count")
-                                            )))))
-                    .then(CommandManager.literal("gold")
-                            .then(CommandManager.literal("buy")
-                                    .then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
-                                            .executes(context -> buyItem(
-                                                    context.getSource().getPlayerOrThrow(),
-                                                    Items.GOLD_INGOT,
-                                                    "зол. слитков",
-                                                    Formatting.GOLD,
-                                                    GOLD_RATE,
-                                                    IntegerArgumentType.getInteger(context, "count")
-                                            ))))
-                            .then(CommandManager.literal("sell")
-                                    .then(CommandManager.literal("all")
-                                            .executes(context -> sellItem(
+target.sendMessage(
+Text.literal("Вы получили ").formatted(Formatting.GREEN)
+.append(Text.literal("$" + formatted).formatted(Formatting.WHITE, Formatting.BOLD))
+.append(Text.literal(" от игрока " + sender.getName().getString()).formatted(Formatting.GREEN)),
+false
+);
+return 1;
+}))));
+dispatcher.register(CommandManager.literal("baltop")
+.executes(context -> showBaltop(context.getSource().getPlayerOrThrow(), 1))
+.then(CommandManager.argument("page", IntegerArgumentType.integer(1))
+.executes(context -> showBaltop(
+context.getSource().getPlayerOrThrow(),
+IntegerArgumentType.getInteger(context, "page")
+))));
+dispatcher.register(CommandManager.literal("convert")
+.then(CommandManager.literal("diamond")
+.then(CommandManager.literal("buy")
+.then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
+.executes(context -> buyItem(
+context.getSource().getPlayerOrThrow(),
+Items.DIAMOND,
+"алм.",
+Formatting.AQUA,
+DIAMOND_RATE,
+IntegerArgumentType.getInteger(context, "count")
+))))
+.then(CommandManager.literal("sell")
+.then(CommandManager.literal("all")
+.executes(context -> sellItem(
+context.getSource().getPlayerOrThrow(),
+Items.DIAMOND,
+"алм.",
+Formatting.AQUA,
+DIAMOND_RATE,
+Integer.MAX_VALUE
+)))
+.then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
+.executes(context -> sellItem(
+context.getSource().getPlayerOrThrow(),
+Items.DIAMOND,
+"алм.",
+Formatting.AQUA,
+DIAMOND_RATE,
+IntegerArgumentType.getInteger(context, "count")
+)))))
+.then(CommandManager.literal("gold")
+.then(CommandManager.literal("buy")
+.then(CommandManager.argument("count", IntegerArgumentType.integer(1, 2304))
+.executes(context -> buyItem(
+context.getSource().getPlayerOrThrow(),
+Items.GOLD_INGOT,
+"зол. слитков",
+Formatting.GOLD,
+GOLD_RATE,
+IntegerArgumentType.getInteger(context, "count")
+))))
+.then(CommandManager.literal("sell")
+.then(CommandManager.literal("all")
+.executes(context -> sellItem(
 context.getSource().getPlayerOrThrow(),
 Items.GOLD_INGOT,
 "зол. слитков",
