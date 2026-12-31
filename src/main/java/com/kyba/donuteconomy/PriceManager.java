@@ -1,12 +1,14 @@
 package com.kyba.donuteconomy;
 
 import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.ContainerComponent;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.item.SpawnEggItem;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Rarity;
 
@@ -14,10 +16,14 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PriceManager {
     private static final Map<Item, Long> CUSTOM_PRICES = new HashMap<>();
     private static final Set<Item> UNOBTAINABLE_ITEMS = new HashSet<>();
+
+    // Синхронизированная карта продаж (id предмета -> условный объём продаж)
+    private static final Map<String, Long> CLIENT_SOLD_COUNTS = new ConcurrentHashMap<>();
 
     static {
         // Недоступные в выживании предметы (ценность = 0, тултип не показывается)
@@ -53,7 +59,7 @@ public class PriceManager {
         UNOBTAINABLE_ITEMS.add(Items.DIRT_PATH);
         UNOBTAINABLE_ITEMS.add(Items.FROGSPAWN);
 
-        // Прайсы как на старте старого DonutSMP (сбалансированная экономика)
+        // Редкие предметы и экипировка
         CUSTOM_PRICES.put(Items.DRAGON_EGG, 50_000L);
         CUSTOM_PRICES.put(Items.ELYTRA, 25_000L);
         CUSTOM_PRICES.put(Items.MACE, 20_000L);
@@ -64,22 +70,26 @@ public class PriceManager {
         CUSTOM_PRICES.put(Items.ENCHANTED_GOLDEN_APPLE, 4_000L);
         CUSTOM_PRICES.put(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 3_500L);
         CUSTOM_PRICES.put(Items.TOTEM_OF_UNDYING, 3_000L);
+
+        // Незерит (блок = 9 слитков)
+        CUSTOM_PRICES.put(Items.NETHERITE_BLOCK, 22_500L);
         CUSTOM_PRICES.put(Items.NETHERITE_INGOT, 2_500L);
+        CUSTOM_PRICES.put(Items.NETHERITE_SCRAP, 600L);
+        CUSTOM_PRICES.put(Items.ANCIENT_DEBRIS, 550L);
+
         CUSTOM_PRICES.put(Items.TRIDENT, 2_500L);
         CUSTOM_PRICES.put(Items.CONDUIT, 2_000L);
         CUSTOM_PRICES.put(Items.SHULKER_BOX, 1_800L);
         CUSTOM_PRICES.put(Items.HEART_OF_THE_SEA, 1_200L);
         CUSTOM_PRICES.put(Items.WITHER_SKELETON_SKULL, 1_000L);
         CUSTOM_PRICES.put(Items.SHULKER_SHELL, 800L);
-        CUSTOM_PRICES.put(Items.NETHERITE_SCRAP, 600L);
-        CUSTOM_PRICES.put(Items.ANCIENT_DEBRIS, 550L);
         CUSTOM_PRICES.put(Items.END_CRYSTAL, 450L);
         CUSTOM_PRICES.put(Items.RESPAWN_ANCHOR, 400L);
         CUSTOM_PRICES.put(Items.GOLDEN_APPLE, 350L);
         CUSTOM_PRICES.put(Items.SPONGE, 200L);
         CUSTOM_PRICES.put(Items.WET_SPONGE, 180L);
 
-        // Руды и базовые ресурсы под курс конвертации ($500 = 1 алмаз, 1 золото = $250)
+        // Руды и базовые ресурсы
         CUSTOM_PRICES.put(Items.DIAMOND_BLOCK, 2_250L);
         CUSTOM_PRICES.put(Items.DIAMOND, 250L);
         CUSTOM_PRICES.put(Items.GOLD_BLOCK, 2_250L);
@@ -132,6 +142,11 @@ public class PriceManager {
         CUSTOM_PRICES.put(Items.NETHER_WART, 5L);
     }
 
+    public static void updateMarketCache(Map<String, Long> soldCounts) {
+        CLIENT_SOLD_COUNTS.clear();
+        CLIENT_SOLD_COUNTS.putAll(soldCounts);
+    }
+
     public static boolean isSellableInSurvival(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
         Item item = stack.getItem();
@@ -152,21 +167,25 @@ public class PriceManager {
         return true;
     }
 
-    public static long getUnitPrice(ItemStack stack) {
+    public static long getBaseUnitPrice(ItemStack stack) {
         if (!isSellableInSurvival(stack)) return 0L;
         Item item = stack.getItem();
 
+        long basePrice;
         if (CUSTOM_PRICES.containsKey(item)) {
-            return CUSTOM_PRICES.get(item);
+            basePrice = CUSTOM_PRICES.get(item);
+        } else if (stack.isIn(ItemTags.SHULKER_BOXES)) {
+            // Все 16 цветных шалкеров стоят как обычный шалкер
+            basePrice = 1_800L;
+        } else {
+            Rarity rarity = stack.getOrDefault(DataComponentTypes.RARITY, Rarity.COMMON);
+            basePrice = switch (rarity) {
+                case EPIC -> 2_500L;
+                case RARE -> 400L;
+                case UNCOMMON -> 50L;
+                case COMMON -> (item instanceof BlockItem) ? 2L : 5L;
+            };
         }
-
-        Rarity rarity = stack.getOrDefault(DataComponentTypes.RARITY, Rarity.COMMON);
-        long basePrice = switch (rarity) {
-            case EPIC -> 2_500L;
-            case RARE -> 400L;
-            case UNCOMMON -> 50L;
-            case COMMON -> (item instanceof BlockItem) ? 2L : 5L;
-        };
 
         if (stack.hasEnchantments()) {
             basePrice += 150L;
@@ -175,27 +194,74 @@ public class PriceManager {
         return basePrice;
     }
 
+    public static double getMarketMultiplier(ItemStack stack) {
+        if (!isSellableInSurvival(stack)) return 1.0;
+        String id = Registries.ITEM.getId(stack.getItem()).toString();
+        long soldVolume = CLIENT_SOLD_COUNTS.getOrDefault(id, 0L);
+
+        // Отрицательный soldVolume означает дефицит (цена до +50%), положительный — переизбыток (цена до -75%)
+        if (soldVolume < 0) {
+            double bonus = Math.min(0.50, Math.abs(soldVolume) * 0.01);
+            return 1.0 + bonus;
+        }
+
+        // Каждые 64 проданных предмета снижают цену на 2%, минимум 25% от базовой
+        double steps = soldVolume / 64.0;
+        double reduction = steps * 0.02;
+        return Math.max(0.25, 1.0 - reduction);
+    }
+
+    // Цена одного самого предмета (без содержимого внутри) с учётом динамического рынка
+    public static long getSingleItemOnlyPrice(ItemStack stack) {
+        long base = getBaseUnitPrice(stack);
+        if (base <= 0) return 0L;
+        double mult = getMarketMultiplier(stack);
+        return Math.max(1L, Math.round(base * mult));
+    }
+
+    // Полная цена стака, включая все предметы внутри шалкеров/контейнеров
     public static long getStackPrice(ItemStack stack) {
-        return getUnitPrice(stack) * stack.getCount();
-    }
+        if (!isSellableInSurvival(stack)) return 0L;
 
-    public static String formatMoney(long amount) {
-        if (amount >= 1_000_000_000_000L) return formatUnit(amount, 1_000_000_000_000.0, "T");
-        if (amount >= 1_000_000_000L) return formatUnit(amount, 1_000_000_000.0, "B");
-        if (amount >= 1_000_000L) return formatUnit(amount, 1_000_000.0, "M");
-        if (amount >= 10_000L) return formatUnit(amount, 1_000.0, "k");
-        return String.valueOf(amount);
-    }
+        long shellTotal = getSingleItemOnlyPrice(stack) * stack.getCount();
+        long contentsTotal = 0L;
 
-    private static String formatUnit(long amount, double divisor, String suffix) {
-        double val = amount / divisor;
-        if (val == (long) val) {
-            return String.format("%d%s", (long) val, suffix);
-        }
-        String formatted = String.format(java.util.Locale.US, "%.1f", val);
-        if (formatted.endsWith(".0")) {
-            formatted = formatted.substring(0, formatted.length() - 2);
-        }
-        return formatted + suffix;
-    }
+        ContainerComponent container = stack.get(DataComponentTypes.CONTAINER);
+if (container != null) {
+for (ItemStack innerStack : container.iterateNonEmpty()) {
+if (isSellableInSurvival(innerStack)) {
+contentsTotal += getStackPrice(innerStack);
+}
+}
+// Если сам шалкер сдублирован в стаке (>1 шт), умножаем содержимое на количество шалкеров
+contentsTotal *= stack.getCount();
+}
+return shellTotal + contentsTotal;
+}
+public static boolean hasContainerContents(ItemStack stack) {
+ContainerComponent container = stack.get(DataComponentTypes.CONTAINER);
+if (container == null) return false;
+for (ItemStack inner : container.iterateNonEmpty()) {
+if (!inner.isEmpty()) return true;
+}
+return false;
+}
+public static String formatMoney(long amount) {
+if (amount >= 1_000_000_000_000L) return formatUnit(amount, 1_000_000_000_000.0, "T");
+if (amount >= 1_000_000_000L) return formatUnit(amount, 1_000_000_000.0, "B");
+if (amount >= 1_000_000L) return formatUnit(amount, 1_000_000.0, "M");
+if (amount >= 10_000L) return formatUnit(amount, 1_000.0, "k");
+return String.valueOf(amount);
+}
+private static String formatUnit(long amount, double divisor, String suffix) {
+double val = amount / divisor;
+if (val == (long) val) {
+return String.format("%d%s", (long) val, suffix);
+}
+String formatted = String.format(java.util.Locale.US, "%.1f", val);
+if (formatted.endsWith(".0")) {
+formatted = formatted.substring(0, formatted.length() - 2);
+}
+return formatted + suffix;
+}
 }
