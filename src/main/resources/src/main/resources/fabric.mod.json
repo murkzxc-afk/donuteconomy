@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "donuteconomy",
+  "version": "${version}",
+  "name": "Donut Economy",
+  "description": "Sell GUI, HUD balance, /pay command and DonutSMP-style item prices.",
+  "authors": ["KYBA"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.kyba.donuteconomy.DonutEconomyMod"],
+    "client": ["com.kyba.donuteconomy.DonutEconomyClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
