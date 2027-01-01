@@ -17,7 +17,6 @@ import net.minecraft.text.Text;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -74,7 +73,7 @@ public class HorrorTroling implements ModInitializer {
                                     return 0;
                                 }
                                 ServerPlayerEntity chosen = players.get(RANDOM.nextInt(players.size()));
-                                startEventForPlayers(Collections.singletonList(chosen));
+                                startEventForPlayers(new ServerPlayerEntity[]{chosen});
                                 context.getSource().sendFeedback(() -> Text.literal("§c[HorrorTroling] Ивент MobsLooking запущен на случайного игрока (" + chosen.getName().getString() + ")!"), false);
                                 return 1;
                             })
@@ -90,7 +89,7 @@ public class HorrorTroling implements ModInitializer {
                                             context.getSource().sendFeedback(() -> Text.literal("§e[HorrorTroling] На сервере нет игроков."), false);
                                             return 0;
                                         }
-                                        startEventForPlayers(players);
+                                        startEventForPlayers(players.toArray(new ServerPlayerEntity[0]));
                                         context.getSource().sendFeedback(() -> Text.literal("§c[HorrorTroling] Ивент MobsLooking запущен на ВСЕХ игроков!"), false);
                                         return 1;
                                     })
@@ -102,7 +101,7 @@ public class HorrorTroling implements ModInitializer {
                                             return 0;
                                         }
                                         ServerPlayerEntity target = EntityArgumentType.getPlayer(context, "target");
-                                        startEventForPlayers(Collections.singletonList(target));
+                                        startEventForPlayers(new ServerPlayerEntity[]{target});
                                         context.getSource().sendFeedback(() -> Text.literal("§c[HorrorTroling] Ивент MobsLooking запущен на игрока " + target.getName().getString() + "!"), false);
                                         return 1;
                                     })
@@ -129,7 +128,7 @@ public class HorrorTroling implements ModInitializer {
                 List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
                 if (!players.isEmpty()) {
                     ServerPlayerEntity chosen = players.get(RANDOM.nextInt(players.size()));
-                    startEventForPlayers(Collections.singletonList(chosen));
+                    startEventForPlayers(new ServerPlayerEntity[]{chosen});
                 }
             }
         }
@@ -214,7 +213,7 @@ public class HorrorTroling implements ModInitializer {
         return remainingTicks > 0 && !targetPlayers.isEmpty();
     }
 
-private static void startEventForPlayers(List players) {
+private static void startEventForPlayers(ServerPlayerEntity[] players) {
 targetPlayers.clear();
 trappedMobs.clear();
 for (ServerPlayerEntity p : players) {
