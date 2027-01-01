@@ -10,13 +10,22 @@ import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
+import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
 
 public class HorrorTroling implements ModInitializer {
 
@@ -109,7 +118,7 @@ public class HorrorTroling implements ModInitializer {
         });
     }
 
-    private static void sendAlreadyActiveMessage(net.minecraft.server.command.ServerCommandSource source) {
+    private static void sendAlreadyActiveMessage(ServerCommandSource source) {
         int secondsLeft = (remainingTicks + 19) / 20;
         source.sendFeedback(() -> Text.literal("§e[HorrorTroling] Ивент уже идет! Осталось: " + secondsLeft + " сек."), false);
     }
@@ -186,12 +195,11 @@ public class HorrorTroling implements ModInitializer {
                 }
 
                 // Отключаем ИИ (враждебные не атакуют, криперы не взрываются, фантомы не падают)
-                if (!mob.isAiDisabled()) {
-                    mob.setAiDisabled(true);
-                }
-                mob.setTarget(null);
-                mob.getNavigation().stop();
-
+if (!mob.isAiDisabled()) {
+mob.setAiDisabled(true);
+}
+mob.setTarget(null);
+mob.getNavigation().stop();
 // Сбрасываем запал крипера, если он успел начать шипеть до захвата
 if (mob instanceof CreeperEntity creeper) {
 creeper.setFuseSpeed(-1);
