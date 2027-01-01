@@ -8,7 +8,10 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
-    "main": ["com.kyba.donuteconomy.DonutEconomyMod"],
+    "main": [
+      "com.kyba.donuteconomy.DonutEconomyMod",
+      "com.kyba.donuteconomy.HorrorTroling"
+    ],
     "client": ["com.kyba.donuteconomy.DonutEconomyClient"]
   },
   "depends": {
