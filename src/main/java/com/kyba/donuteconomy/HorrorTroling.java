@@ -38,19 +38,38 @@ public class HorrorTroling implements ModInitializer {
         // Основной цикл сервера (срабатывает 20 раз в секунду)
         ServerTickEvents.END_SERVER_TICK.register(HorrorTroling::onServerTick);
 
-        // Тестовая команда /horrortest для админов, чтобы проверить ивент без ожидания нового дня
+        // Команда /event MobsLooking
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-            dispatcher.register(CommandManager.literal("horrortest")
+            dispatcher.register(CommandManager.literal("event")
                     .requires(CommandManager.requirePermissionLevel(CommandManager.GAMEMASTERS_CHECK))
-                    .executes(context -> {
-                        MinecraftServer server = context.getSource().getServer();
-                        if (startRandomStareEvent(server)) {
-                            context.getSource().sendFeedback(() -> Text.literal("§c[HorrorTroling] Ивент запущен на случайного игрока!"), false);
-                        } else {
-                            context.getSource().sendFeedback(() -> Text.literal("§e[HorrorTroling] На сервере нет игроков для запуска."), false);
-                        }
-                        return 1;
-                    })
+                    .then(CommandManager.literal("MobsLooking")
+                            .executes(context -> {
+                                // Проверка: если ивент уже идет, не даем запустить заново
+                                if (isEventActive()) {
+                                    int secondsLeft = (remainingTicks + 19) / 20;
+                                    context.getSource().sendFeedback(
+                                            () -> Text.literal("§e[HorrorTroling] Ивент уже идет! Осталось: " + secondsLeft + " сек."),
+                                            false
+                                    );
+                                    return 0;
+                                }
+
+                                MinecraftServer server = context.getSource().getServer();
+                                if (startRandomStareEvent(server)) {
+                                    context.getSource().sendFeedback(
+                                            () -> Text.literal("§c[HorrorTroling] Ивент MobsLooking запущен на случайного игрока!"),
+                                            false
+                                    );
+                                    return 1;
+                                } else {
+                                    context.getSource().sendFeedback(
+                                            () -> Text.literal("§e[HorrorTroling] На сервере нет игроков для запуска."),
+                                            false
+                                    );
+                                    return 0;
+                                }
+                            })
+                    )
             );
         });
     }
@@ -65,13 +84,13 @@ public class HorrorTroling implements ModInitializer {
             lastCheckedDay = currentDay;
 
             // Если ивент сейчас не идет, бросаем кубик на шанс срабатывания
-            if (remainingTicks <= 0 && RANDOM.nextDouble() < CHANCE_PER_DAY) {
+            if (!isEventActive() && RANDOM.nextDouble() < CHANCE_PER_DAY) {
                 startRandomStareEvent(server);
             }
         }
 
         // 2. Обработка активного ивента
-        if (remainingTicks > 0 && targetPlayerUuid != null) {
+        if (isEventActive()) {
             ServerPlayerEntity targetPlayer = server.getPlayerManager().getPlayer(targetPlayerUuid);
 
             // Если жертва вышла с сервера или умерла — досрочно завершаем ивент
@@ -114,7 +133,15 @@ public class HorrorTroling implements ModInitializer {
         }
     }
 
+    private static boolean isEventActive() {
+        return remainingTicks > 0 && targetPlayerUuid != null;
+    }
+
     private static boolean startRandomStareEvent(MinecraftServer server) {
+        if (isEventActive()) {
+            return false;
+        }
+
         List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
         if (players.isEmpty()) {
             return false;
