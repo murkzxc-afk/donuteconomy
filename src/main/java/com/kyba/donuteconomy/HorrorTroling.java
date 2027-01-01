@@ -29,17 +29,14 @@ import java.util.UUID;
 
 public class HorrorTroling implements ModInitializer {
 
-    // --- НАСТРОЙКИ ИВЕНТА ---
-    private static final double CHANCE_PER_DAY = 0.35; // Шанс срабатывания раз в игровой день (0.35 = 35%)
-    private static final int EVENT_DURATION_TICKS = 1200; // Длительность: 1 минута (60 сек * 20 тиков)
-    private static final double MOB_RADIUS = 32.0; // Радиус захвата новых мобов вокруг цели
+    private static final double CHANCE_PER_DAY = 0.35;
+    private static final int EVENT_DURATION_TICKS = 1200;
+    private static final double MOB_RADIUS = 32.0;
 
-    // --- ВНУТРЕННИЕ ПЕРЕМЕННЫЕ ---
     private static final Random RANDOM = new Random();
     private static long lastCheckedDay = -1;
     private static int remainingTicks = 0;
 
-    // Список активных целей (игроков) и захваченных мобов
     private static final Set<UUID> targetPlayers = new HashSet<>();
     private static final Map<UUID, TrappedMobData> trappedMobs = new HashMap<>();
 
@@ -65,7 +62,6 @@ public class HorrorTroling implements ModInitializer {
             dispatcher.register(CommandManager.literal("event")
                     .requires(CommandManager.requirePermissionLevel(CommandManager.GAMEMASTERS_CHECK))
                     .then(CommandManager.literal("MobsLooking")
-                            // Вариант 1: /event MobsLooking (случайный игрок)
                             .executes(context -> {
                                 if (isEventActive()) {
                                     sendAlreadyActiveMessage(context.getSource());
@@ -82,7 +78,6 @@ public class HorrorTroling implements ModInitializer {
                                 context.getSource().sendFeedback(() -> Text.literal("§c[HorrorTroling] Ивент MobsLooking запущен на случайного игрока (" + chosen.getName().getString() + ")!"), false);
                                 return 1;
                             })
-                            // Вариант 2: /event MobsLooking all (все игроки)
                             .then(CommandManager.literal("all")
                                     .executes(context -> {
                                         if (isEventActive()) {
@@ -100,7 +95,6 @@ public class HorrorTroling implements ModInitializer {
                                         return 1;
                                     })
                             )
-                            // Вариант 3: /event MobsLooking <никнейм> (конкретный игрок)
                             .then(CommandManager.argument("target", EntityArgumentType.player())
                                     .executes(context -> {
                                         if (isEventActive()) {
@@ -127,7 +121,6 @@ public class HorrorTroling implements ModInitializer {
         ServerWorld overworld = server.getOverworld();
         if (overworld == null) return;
 
-        // 1. Автозапуск раз в игровой день с заданным шансом
         long currentDay = overworld.getTimeOfDay() / 24000L;
         if (currentDay != lastCheckedDay) {
             lastCheckedDay = currentDay;
@@ -141,9 +134,7 @@ public class HorrorTroling implements ModInitializer {
             }
         }
 
-        // 2. Обработка активного ивента
         if (isEventActive()) {
-            // Убираем вышедших или мертвых игроков из списка целей
             targetPlayers.removeIf(uuid -> {
                 ServerPlayerEntity p = server.getPlayerManager().getPlayer(uuid);
                 return p == null || !p.isAlive();
@@ -154,7 +145,6 @@ public class HorrorTroling implements ModInitializer {
                 return;
             }
 
-            // Захватываем всех новых мобов в радиусе 32 блоков от каждой цели
             for (UUID targetUuid : targetPlayers) {
                 ServerPlayerEntity targetPlayer = server.getPlayerManager().getPlayer(targetUuid);
                 if (targetPlayer == null || !(targetPlayer.getEntityWorld() instanceof ServerWorld playerWorld)) continue;
@@ -168,13 +158,11 @@ public class HorrorTroling implements ModInitializer {
 
                 for (MobEntity mob : nearbyMobs) {
                     if (!trappedMobs.containsKey(mob.getUuid())) {
-                        // Фиксируем текущие координаты моба (фантомы останутся висеть в воздухе)
                         trappedMobs.put(mob.getUuid(), new TrappedMobData(targetUuid, new Vec3d(mob.getX(), mob.getY(), mob.getZ())));
                     }
                 }
             }
 
-            // Удерживаем всех захваченных мобов до самого конца ивента
             Iterator<Map.Entry<UUID, TrappedMobData>> iterator = trappedMobs.entrySet().iterator();
             while (iterator.hasNext()) {
                 Map.Entry<UUID, TrappedMobData> entry = iterator.next();
@@ -194,36 +182,38 @@ public class HorrorTroling implements ModInitializer {
                     continue;
                 }
 
-                // Отключаем ИИ (враждебные не атакуют, криперы не взрываются, фантомы не падают)
-if (!mob.isAiDisabled()) {
-mob.setAiDisabled(true);
-}
-mob.setTarget(null);
-mob.getNavigation().stop();
-// Сбрасываем запал крипера, если он успел начать шипеть до захвата
-if (mob instanceof CreeperEntity creeper) {
-creeper.setFuseSpeed(-1);
-}
-// Поворачиваем моба ровно на игрока
-mob.lookAt(EntityAnchorArgumentType.EntityAnchor.EYES, targetPlayer.getEyePos());
-float yaw = mob.getYaw();
-float pitch = mob.getPitch();
-// Жестко фиксируем координаты и повороты, чтобы моба нельзя было сдвинуть
-mob.setVelocity(Vec3d.ZERO);
-mob.refreshPositionAndAngles(data.lockedPos.x, data.lockedPos.y, data.lockedPos.z, yaw, pitch);
-mob.setHeadYaw(yaw);
-mob.setBodyYaw(yaw);
-}
-remainingTicks--;
-// Когда время вышло — освобождаем всех мобов
-if (remainingTicks <= 0) {
-stopEvent(server);
-}
-}
-}
-private static boolean isEventActive() {
-return remainingTicks > 0 && !targetPlayers.isEmpty();
-}
+                if (!mob.isAiDisabled()) {
+                    mob.setAiDisabled(true);
+                }
+                mob.setTarget(null);
+                mob.getNavigation().stop();
+
+                if (mob instanceof CreeperEntity creeper) {
+                    creeper.setFuseSpeed(-1);
+                }
+
+                mob.lookAt(EntityAnchorArgumentType.EntityAnchor.EYES, targetPlayer.getEyePos());
+                float yaw = mob.getYaw();
+                float pitch = mob.getPitch();
+
+                mob.setVelocity(Vec3d.ZERO);
+                mob.refreshPositionAndAngles(data.lockedPos.x, data.lockedPos.y, data.lockedPos.z, yaw, pitch);
+                mob.setHeadYaw(yaw);
+                mob.setBodyYaw(yaw);
+            }
+
+            remainingTicks--;
+
+            if (remainingTicks <= 0) {
+                stopEvent(server);
+            }
+        }
+    }
+
+    private static boolean isEventActive() {
+        return remainingTicks > 0 && !targetPlayers.isEmpty();
+    }
+
 private static void startEventForPlayers(List players) {
 targetPlayers.clear();
 trappedMobs.clear();
