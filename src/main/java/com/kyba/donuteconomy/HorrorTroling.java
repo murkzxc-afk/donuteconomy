@@ -41,7 +41,7 @@ public class HorrorTroling implements ModInitializer {
         // Тестовая команда /horrortest для админов, чтобы проверить ивент без ожидания нового дня
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(CommandManager.literal("horrortest")
-                    .requires(source -> source.hasPermissionLevel(2))
+                    .requires(CommandManager.requirePermissionLevel(CommandManager.GAMEMASTERS_CHECK))
                     .executes(context -> {
                         MinecraftServer server = context.getSource().getServer();
                         if (startRandomStareEvent(server)) {
@@ -80,7 +80,10 @@ public class HorrorTroling implements ModInitializer {
                 return;
             }
 
-            ServerWorld playerWorld = targetPlayer.getServerWorld();
+            if (!(targetPlayer.getEntityWorld() instanceof ServerWorld playerWorld)) {
+                return;
+            }
+
             Box searchBox = targetPlayer.getBoundingBox().expand(MOB_RADIUS);
 
             // Находим всех живых мобов вокруг игрока
